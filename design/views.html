@@ -168,6 +168,8 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 .plug.lightgui .seg{background:#2b323d} .plug.lightgui .seg button{color:#c6ccd5} .plug.lightgui .seg button[aria-pressed="true"]{background:#4a5464; color:#ffffff}
 .plug.lightgui .delta{border-color:#9aa3af}
 .tonerow{display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px 16px; padding:10px 20px 0; border-bottom:1px solid var(--p-bezel); padding-bottom:8px}
+.tnx{display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px 16px; transition:opacity .18s ease}
+.tnx.off{opacity:0; visibility:hidden; pointer-events:none}
 .tk .knob{width:74px} .tk .knob svg{width:44px; height:44px}
 .ctl3{display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:16px 24px; align-items:center; padding:8px 20px 18px}
 .kgrp{display:flex; gap:4px; align-items:flex-end}
@@ -212,10 +214,10 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
     <canvas id="xs" class="xstrip" aria-label="Spectrum, tone curve and crossover points" hidden></canvas>
   </div>
   <div class="tonerow">
-    <button type="button" class="delta" id="tone-on" aria-pressed="true">TONE</button>
-    <div class="seg" role="group" aria-label="Tone band"><button type="button" id="t-0">LOW SHELF</button><button type="button" id="t-1">MID BELL</button><button type="button" id="t-2">HIGH SHELF</button></div>
+    <button type="button" class="delta" id="tone-on" aria-pressed="false">TONE</button>
+    <span class="tnx off"><div class="seg" role="group" aria-label="Tone band"><button type="button" id="t-0">LOW SHELF</button><button type="button" id="t-1">MID BELL</button><button type="button" id="t-2">HIGH SHELF</button></div>
     <div class="kgrp tk" id="kg-tone"></div>
-    <button type="button" class="delta" id="tone-reset">FLAT</button>
+    <button type="button" class="delta" id="tone-reset">FLAT</button></span>
   </div>
   <div class="ctl3">
     <div class="kgrp" id="kg-main"></div>
@@ -288,7 +290,7 @@ const TONE_SPEC=[
   {name:'LOW',type:'lowshelf',fMin:40,fMax:400,qMin:0.25,qMax:2,def:{f:100,g:0,q:0.71}},
   {name:'MID',type:'peak',fMin:200,fMax:5000,qMin:0.3,qMax:4,def:{f:1000,g:0,q:1}},
   {name:'HIGH',type:'highshelf',fMin:2000,fMax:18000,qMin:0.25,qMax:2,def:{f:8000,g:0,q:0.71}}];
-S.tone={on:true,sel:0,b:TONE_SPEC.map(t=>({...t.def}))};
+S.tone={on:false,sel:0,b:TONE_SPEC.map(t=>({...t.def}))};
 function eqCoefs(type,f,gdb,Q,fs){const A=Math.pow(10,gdb/40),w=2*Math.PI*f/fs,cs=Math.cos(w),al=Math.sin(w)/(2*Q),sA=2*Math.sqrt(A)*al;let b0,b1,b2,a0,a1,a2;
   if(type==='peak'){b0=1+al*A;b1=-2*cs;b2=1-al*A;a0=1+al/A;a1=-2*cs;a2=1-al/A;}
   else if(type==='lowshelf'){b0=A*((A+1)-(A-1)*cs+sA);b1=2*A*((A-1)-(A+1)*cs);b2=A*((A+1)-(A-1)*cs-sA);a0=(A+1)+(A-1)*cs+sA;a1=-2*((A-1)+(A+1)*cs);a2=(A+1)+(A-1)*cs-sA;}
@@ -467,8 +469,9 @@ $('bypass').addEventListener('click',()=>{S.delta=false;set('bypass',!S.bypass);
 const fmtHz=f=>f>=1000?(f/1000).toFixed(f>=10000?0:1)+' kHz':Math.round(f)+' Hz';
 function syncUI(){
   if(typeof toneKnobs!=='undefined'){toneKnobs.forEach(({el,key})=>{const T=TK[key],u=T.get(),a=A0+u*SPAN;el.querySelector('.k-arc').setAttribute('d',u>0.002?arc(A0,a,26):'');
-      el.querySelector('.k-ptr').setAttribute('transform',`rotate(${(a*180/Math.PI).toFixed(1)} 32 32)`);const v=el.querySelector('.k-val');if(v)v.textContent=T.fmt();el.setAttribute('aria-valuenow',u.toFixed(3));el.setAttribute('aria-valuetext',T.fmt());el.classList.toggle('off',!S.tone.on);});
-    [0,1,2].forEach(j=>$('t-'+j).setAttribute('aria-pressed',S.tone.sel===j));$('tone-on').setAttribute('aria-pressed',S.tone.on);}
+      el.querySelector('.k-ptr').setAttribute('transform',`rotate(${(a*180/Math.PI).toFixed(1)} 32 32)`);const v=el.querySelector('.k-val');if(v)v.textContent=T.fmt();el.setAttribute('aria-valuenow',u.toFixed(3));el.setAttribute('aria-valuetext',T.fmt());});
+    [0,1,2].forEach(j=>$('t-'+j).setAttribute('aria-pressed',S.tone.sel===j));$('tone-on').setAttribute('aria-pressed',S.tone.on);
+    document.querySelectorAll('.tnx').forEach(e=>{e.classList.toggle('off',!S.tone.on);e.querySelectorAll('button,.knob').forEach(b=>b.tabIndex=S.tone.on?0:-1);e.setAttribute('aria-hidden',!S.tone.on);});}
   if(S.edit===1&&S.bands===2)S.edit='master';
   knobs.forEach(({el,k})=>{const T=tk(k),P=PARAMS[k],f=(T[k]-P.min)/(P.max-P.min),a=A0+f*SPAN,band=T!==S;
     el.querySelector('.k-arc').setAttribute('d',f>0.002?arc(A0,a,26):'');
