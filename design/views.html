@@ -121,7 +121,7 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 .plug-head .viewsw{grid-column:3; grid-row:1; justify-self:end}
 @media (max-width:520px){.plug-head{grid-template-columns:1fr} .plug-head .logo{grid-column:1; justify-self:center} .plug-head .viewsw{grid-column:1; grid-row:2; justify-self:center}}
 .mbx,.mbro{transition:opacity .18s ease}
-.mbx.off,.mbro.off{opacity:0; visibility:hidden; pointer-events:none}
+.mbx.off,.mbro.off{opacity:.38}
 .mbro.na{opacity:.3}
 @media (prefers-reduced-motion: reduce){.mbx,.mbro{transition:none}}
 .var{display:grid; gap:12px}
@@ -185,13 +185,18 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 .plug.lightgui .delta{border-color:#9aa3af}
 .tonerow{display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px 16px; padding:10px 20px 0; border-bottom:1px solid var(--p-bezel); padding-bottom:8px}
 .tnx{display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px 16px; transition:opacity .18s ease}
-.tnx.off{opacity:0; visibility:hidden; pointer-events:none}
+.tnx.off{opacity:.38}
 .tk .knob{width:74px} .tk .knob svg{width:44px; height:44px}
 .lower{border-top:1px solid var(--p-bezel)}
 .tabs{display:flex; gap:2px; padding:8px 16px 0}
 .tabs button{font:500 11px var(--f-mono); letter-spacing:.12em; color:var(--p-label); background:transparent; border:1px solid transparent; border-bottom:0; border-radius:6px 6px 0 0; padding:7px 14px; cursor:pointer; display:inline-flex; align-items:center; gap:7px}
 .tabs button[aria-selected="true"]{color:var(--p-text); background:var(--p-bezel)}
-.lamp{width:6px; height:6px; border-radius:50%; background:#3a4555; display:inline-block}
+.tabwrap{display:inline-flex; align-items:stretch; border-radius:6px 6px 0 0}
+.tabwrap:has(button[aria-selected="true"]){background:var(--p-bezel)}
+.tabwrap button[role="tab"]{background:transparent!important; padding-right:6px}
+.pwr{background:transparent; border:0; padding:0 12px 0 4px; cursor:pointer; display:inline-flex; align-items:center}
+.pwr:hover .lamp{outline:1px solid var(--p-label); outline-offset:2px}
+.lamp{width:8px; height:8px; border-radius:50%; background:#3a4555; display:inline-block}
 .lamp.on{background:var(--p-shave); box-shadow:0 0 6px var(--p-shave)}
 .lowerbody{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:16px; align-items:center; background:var(--p-bezel); margin:0 12px 12px; border-radius:0 8px 8px 8px; padding:12px 16px}
 .tabpanes{min-height:118px; display:grid}
@@ -265,8 +270,8 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
   <div class="lower">
     <div class="tabs" role="tablist" aria-label="Sections">
       <button type="button" role="tab" id="tab-clip" aria-selected="true" aria-controls="tp-clip">CLIP</button>
-      <button type="button" role="tab" id="tab-tone" aria-selected="false" aria-controls="tp-tone">TONE<i class="lamp" id="lamp-tone"></i></button>
-      <button type="button" role="tab" id="tab-mb" aria-selected="false" aria-controls="tp-mb">MULTIBAND<i class="lamp" id="lamp-mb"></i></button>
+      <span class="tabwrap" id="tw-tone"><button type="button" role="tab" id="tab-tone" aria-selected="false" aria-controls="tp-tone">TONE</button><button type="button" class="pwr" id="tone-on" aria-pressed="false" aria-label="Tone on/off" title="Turn tone on or off"><i class="lamp" id="lamp-tone"></i></button></span>
+      <span class="tabwrap" id="tw-mb"><button type="button" role="tab" id="tab-mb" aria-selected="false" aria-controls="tp-mb">MULTIBAND</button><button type="button" class="pwr" id="mb-on" aria-pressed="false" aria-label="Multiband on/off" title="Turn multiband on or off"><i class="lamp" id="lamp-mb"></i></button></span>
     </div>
     <div class="lowerbody">
       <div class="tabpanes">
@@ -275,20 +280,15 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
           <div class="ctl-group"><span class="ctl-label">CEILING → OUTPUT</span><button type="button" class="delta" id="link" aria-pressed="false">LINK</button></div>
         </div>
         <div class="tabpane" id="tp-tone" role="tabpanel" hidden>
-          <button type="button" class="delta" id="tone-on" aria-pressed="false">TONE</button>
           <span class="tnx off"><div class="seg" role="group" aria-label="Tone band"><button type="button" id="t-0">LOW SHELF</button><button type="button" id="t-1">MID BELL</button><button type="button" id="t-2">HIGH SHELF</button></div>
           <div class="kgrp tk" id="kg-tone"></div>
           <button type="button" class="delta" id="tone-reset">FLAT</button></span>
         </div>
         <div class="tabpane" id="tp-mb" role="tabpanel" hidden>
-          <div class="mbcol">
-            <button type="button" class="delta" id="mb-on" aria-pressed="false">MULTIBAND</button>
-            <span class="mbx off mbcol">
-              <span class="ctl-label" id="mb-label">MULTIBAND</span>
-              <div class="seg" role="group" aria-label="Number of bands"><button type="button" id="n2">2 BAND</button><button type="button" id="n3">3 BAND</button></div>
-              <div class="seg" role="group" aria-label="Crossover slope"><button type="button" id="s6">6 dB</button><button type="button" id="s12">12</button><button type="button" id="s24">24</button></div>
-            </span>
-          </div>
+          <span class="mbx off mbcol">
+            <div class="seg" role="group" aria-label="Number of bands"><button type="button" id="n2">2 BAND</button><button type="button" id="n3">3 BAND</button></div>
+            <div class="seg" role="group" aria-label="Crossover slope"><button type="button" id="s6">6 dB</button><button type="button" id="s12">12</button><button type="button" id="s24">24</button></div>
+          </span>
           <span class="mbx off mbcol">
             <div class="seg" role="group" aria-label="Band to edit"><button type="button" id="e-0">LOW</button><button type="button" id="e-1">MID</button><button type="button" id="e-2">HIGH</button></div>
             <div class="kgrp" id="kg-band"></div>
@@ -557,7 +557,7 @@ function syncUI(){
   if(typeof toneKnobs!=='undefined'){toneKnobs.forEach(({el,key})=>{const T=TK[key],u=T.get(),a=A0+u*SPAN;el.querySelector('.k-arc').setAttribute('d',u>0.002?arc(A0,a,26):'');
       el.querySelector('.k-ptr').setAttribute('transform',`rotate(${(a*180/Math.PI).toFixed(1)} 32 32)`);const v=el.querySelector('.k-val');if(v)v.textContent=T.fmt();el.setAttribute('aria-valuenow',u.toFixed(3));el.setAttribute('aria-valuetext',T.fmt());});
     [0,1,2].forEach(j=>$('t-'+j).setAttribute('aria-pressed',S.tone.sel===j));$('tone-on').setAttribute('aria-pressed',S.tone.on);
-    document.querySelectorAll('.tnx').forEach(e=>{e.classList.toggle('off',!S.tone.on);e.querySelectorAll('button,.knob').forEach(b=>b.tabIndex=S.tone.on?0:-1);e.setAttribute('aria-hidden',!S.tone.on);});}
+    document.querySelectorAll('.tnx').forEach(e=>e.classList.toggle('off',!S.tone.on));}
   if(S.edit===1&&S.bands===2)S.edit=0;
   knobs.forEach(({el,k,band,T:Tf})=>{const T=Tf(),P=PARAMS[k],f=(T[k]-P.min)/(P.max-P.min),a=A0+f*SPAN;
     el.querySelector('.k-arc').setAttribute('d',f>0.002?arc(A0,a,26):'');
@@ -567,9 +567,7 @@ function syncUI(){
     const v=el.querySelector('.k-val');if(v)v.textContent=k==='output'&&S.link?P.fmt(effOut()):P.fmt(T[k]);
     el.setAttribute('aria-valuenow',T[k].toFixed(2));el.setAttribute('aria-valuetext',P.fmt(T[k]));});
   $('delta').setAttribute('aria-pressed',S.delta);$('bypass').setAttribute('aria-pressed',S.bypass);$('mb-on').setAttribute('aria-pressed',S.mb);
-  document.querySelectorAll('.mbx').forEach(e=>{e.classList.toggle('off',!S.mb);e.querySelectorAll('button').forEach(b=>b.tabIndex=S.mb?0:-1);e.setAttribute('aria-hidden',!S.mb);});
-  $('mb-label').style.visibility=S.mb?'visible':'hidden';
-  $('mb-label').textContent=S.bands===3?`MULTIBAND · ${fmtHz(XO[0])} / ${fmtHz(XO[1])}`:`MULTIBAND · ${fmtHz(XO[0])}`;
+  document.querySelectorAll('.mbx').forEach(e=>e.classList.toggle('off',!S.mb));
   [6,12,24].forEach(v=>$('s'+v).setAttribute('aria-pressed',S.slope===v));
   [2,3].forEach(v=>$('n'+v).setAttribute('aria-pressed',S.bands===v));
   [0,1,2].forEach(v=>{const b=$('e-'+v);b.setAttribute('aria-pressed',S.edit===v);b.disabled=v===1&&S.bands===2;b.style.color=BAND_COL[v];b.style.boxShadow=S.edit===v?'inset 0 -2px 0 '+BAND_COL[v]:'';});
