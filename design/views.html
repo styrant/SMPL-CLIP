@@ -111,6 +111,11 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 <style>
 .vgrid{display:grid; gap:40px}
 [hidden]{display:none!important}
+.editbar{display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px 12px; padding:2px 20px 0; min-height:34px}
+.editbar #e-hint{letter-spacing:.06em; text-transform:none; width:46ch; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.knob{width:92px} .knob .k-label{letter-spacing:.08em; white-space:nowrap}
+.controls{gap:16px 14px !important}
+.seg button:disabled{opacity:.3; cursor:default}
 .plug-head{display:grid; grid-template-columns:1fr auto 1fr; align-items:center}
 .plug-head .logo{grid-column:2; grid-row:1}
 .plug-head .viewsw{grid-column:3; grid-row:1; justify-self:end}
@@ -163,6 +168,9 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
     <div id="pane-tb" hidden><canvas id="a1" aria-label="Wave view: linear waveform"></canvas></div>
     <div id="pane-curve" hidden><canvas id="b1" aria-label="Curve view"></canvas></div></div><div class="meterwrap"><canvas id="a2m" aria-label="Cut meter"></canvas></div></div>
   </div>
+  <div class="editbar mbx off"><span class="ctl-label">EDIT</span><div class="seg" role="group" aria-label="Knobs control">
+    <button type="button" id="e-master">MASTER</button><button type="button" id="e-0">LOW</button><button type="button" id="e-1">MID</button><button type="button" id="e-2">HIGH</button></div>
+    <span class="ctl-label" id="e-hint">Drive feeds every band · ceiling sets the final stage</span></div>
   <div class="controls" id="m-ctl"></div>
 </div>
 <p class="try"><b>Try:</b> switch views while the loop plays. The cut figures match across all three, because they come from the same measurement.</p>
@@ -190,7 +198,11 @@ for(let i=0;i<LEN;i++)dry[i]+=Math.sin(2*Math.PI*55*i/SR)*0.1;
 {let pk=0;for(let i=0;i<LEN;i++)pk=Math.max(pk,Math.abs(dry[i]));const g=0.89/pk;for(let i=0;i<LEN;i++)dry[i]*=g;}
 hits.sort((a,b)=>a.t-b.t);
 
-const S={drive:6,ceiling:-6,knee:0.5,mode:'soft',delta:false,mb:false,slope:6,bands:3};
+const S={drive:6,ceiling:-6,knee:0.5,mode:'soft',delta:false,mb:false,slope:6,bands:3,edit:'master',
+  band:[0,1,2].map(()=>({drive:0,ceiling:-6,knee:0.5}))};
+const BAND_DEF={drive:0,ceiling:-6,knee:0.5},BAND_NAMES=['LOW','MID','HIGH'];
+const tgt=()=>(S.mb&&S.edit!=='master')?S.band[S.edit]:S;
+function setP(k,v){tgt()[k]=v;process();syncUI();scheduleRebuild();}
 const XO=[150,2500];
 /* crossovers. Each returns [lo,hi] with lo+hi = input (6 dB) or an allpass of it (12/24 dB) */
 function onePole(f){const a=Math.exp(-2*Math.PI*f/SR);let y=0;return x=>(y=(1-a)*x+a*y);}
@@ -225,9 +237,11 @@ function process(){
   let mb=null;
   if(S.mb){mb=new Float32Array(LEN);const x1=xover(XO[0],S.slope),x2=xover(XO[1],S.slope),ap=(S.slope===6||S.bands===2)?null:xover(XO[1],S.slope);
     const bi=[0,0,0,0].map(()=>new Float32Array(NB)),bo=[0,0,0,0].map(()=>new Float32Array(NB));
+    const BP=S.band.map(b=>({g:db2lin(b.drive),c:db2lin(b.ceiling),k:S.mode==='hard'?0:b.knee}));
+    const bc=(j,v)=>{const q=BP[j];return clipS(v*q.g,q.c,q.k);};
     for(let pass=0;pass<2;pass++)for(let i=0;i<LEN;i++){const x=dry[i]*g;let[lo,rest]=x1(x);let mi=0,hi=rest;if(S.bands===3){[mi,hi]=x2(rest);}if(ap){const q=ap(lo);lo=q[0]+q[1];}
-      const lc=clipS(lo,c,k),mc=clipS(mi,c,k),hc=clipS(hi,c,k),sum=lc+mc+hc,y=clipS(sum,c,k);
-      if(pass){mb[i]=y;const b=(i/BIN)|0,v=[lo,mi,hi,sum],o=[lc,mc,hc,y];for(let j=0;j<4;j++){const a=Math.abs(v[j]),q=Math.abs(o[j]);if(a>bi[j][b])bi[j][b]=a;if(q>bo[j][b])bo[j][b]=q;}}}
+      const lc=bc(0,lo),mc=bc(1,mi),hc=bc(2,hi),sum=lc+mc+hc,y=clipS(sum,c,k);
+      if(pass){mb[i]=y;const b=(i/BIN)|0,v=[lo*BP[0].g,mi*BP[1].g,hi*BP[2].g,sum],o=[lc,mc,hc,y];for(let j=0;j<4;j++){const a=Math.abs(v[j]),q=Math.abs(o[j]);if(a>bi[j][b])bi[j][b]=a;if(q>bo[j][b])bo[j][b]=q;}}}
     for(let j=0;j<4;j++)for(let b=0;b<NB;b++)bandSh[j][b]=bi[j][b]>1e-6?Math.max(0,lin2db(bi[j][b])-lin2db(bo[j][b])):0;}
   for(let i=0;i<LEN;i++){const x=dry[i]*g,y=mb?mb[i]:clipS(x,c,k);inp[i]=x;out[i]=y;const b=(i/BIN)|0;
     if(x>bIn[b])bIn[b]=x; if(x<bInMn[b])bInMn[b]=x; if(y>bOut[b])bOut[b]=y; if(y<bOutMn[b])bOutMn[b]=y;
@@ -268,10 +282,10 @@ function buildControls(prefix){
      <div class="ctl-group"><span class="ctl-label">MONITOR</span><button type="button" class="delta" id="${prefix}-delta" aria-pressed="false">Δ DELTA</button></div>`;
   Object.keys(PARAMS).forEach(k=>{const el=document.getElementById(`${prefix}-k-${k}`),P=PARAMS[k];knobs.push({el,k});
     let sy=0,sv=0;
-    el.addEventListener('pointerdown',e=>{el.setPointerCapture(e.pointerId);sy=e.clientY;sv=S[k];e.preventDefault();el.focus();});
-    el.addEventListener('pointermove',e=>{if(!el.hasPointerCapture(e.pointerId))return;const v=sv+(sy-e.clientY)/(e.shiftKey?900:220)*(P.max-P.min);set(k,clampP(v,P));});
-    el.addEventListener('dblclick',()=>set(k,P.def));
-    el.addEventListener('keydown',e=>{let d=0;if(e.key==='ArrowUp'||e.key==='ArrowRight')d=1;if(e.key==='ArrowDown'||e.key==='ArrowLeft')d=-1;if(!d)return;e.preventDefault();set(k,clampP(S[k]+d*(P.max-P.min)/(e.shiftKey?240:48),P));});
+    el.addEventListener('pointerdown',e=>{el.setPointerCapture(e.pointerId);sy=e.clientY;sv=tgt()[k];e.preventDefault();el.focus();});
+    el.addEventListener('pointermove',e=>{if(!el.hasPointerCapture(e.pointerId))return;const v=sv+(sy-e.clientY)/(e.shiftKey?900:220)*(P.max-P.min);setP(k,clampP(v,P));});
+    el.addEventListener('dblclick',()=>setP(k,tgt()===S?P.def:BAND_DEF[k]));
+    el.addEventListener('keydown',e=>{let d=0;if(e.key==='ArrowUp'||e.key==='ArrowRight')d=1;if(e.key==='ArrowDown'||e.key==='ArrowLeft')d=-1;if(!d)return;e.preventDefault();setP(k,clampP(tgt()[k]+d*(P.max-P.min)/(e.shiftKey?240:48),P));});
   });
   const h=document.getElementById(prefix+'-hard'),s=document.getElementById(prefix+'-soft');segs.push({h,s});
   h.addEventListener('click',()=>set('mode','hard')); s.addEventListener('click',()=>set('mode','soft'));
@@ -281,15 +295,18 @@ function buildControls(prefix){
   const d=document.getElementById(prefix+'-delta');deltas.push(d);d.addEventListener('click',()=>set('delta',!S.delta));
 }
 function syncUI(){
-  knobs.forEach(({el,k})=>{const P=PARAMS[k],f=(S[k]-P.min)/(P.max-P.min),a=A0+f*SPAN;
+  knobs.forEach(({el,k})=>{const T=tgt(),P=PARAMS[k],f=(T[k]-P.min)/(P.max-P.min),a=A0+f*SPAN;
     el.querySelector('.k-arc').setAttribute('d',f>0.002?arc(A0,a,26):'');
     el.querySelector('.k-ptr').setAttribute('transform',`rotate(${(a*180/Math.PI).toFixed(1)} 32 32)`);
     const off=k==='knee'&&S.mode==='hard';el.classList.toggle('off',off);
-    const txt=off?'—':P.fmt(S[k]);el.querySelector('.k-val').textContent=txt;
+    const txt=off?'—':P.fmt(T[k]);el.querySelector('.k-label').textContent=(T===S?'':BAND_NAMES[S.edit]+' ')+P.label;el.querySelector('.k-arc').setAttribute('stroke',T===S?P.color:C.shave);el.querySelector('.k-val').textContent=txt;
     el.setAttribute('aria-valuenow',S[k].toFixed(2));el.setAttribute('aria-valuetext',off?'not used in hard mode':txt);});
   segs.forEach(({h,s})=>{h.setAttribute('aria-pressed',S.mode==='hard');s.setAttribute('aria-pressed',S.mode==='soft');});
   deltas.forEach(d=>d.setAttribute('aria-pressed',S.delta));
   document.querySelectorAll('[id$="-mb"]').forEach(b=>{b.setAttribute('aria-pressed',S.mb);b.textContent='MULTIBAND';});
+  if(S.edit===1&&S.bands===2)S.edit='master';
+  ['master',0,1,2].forEach(v=>{const b=$('e-'+v);if(!b)return;b.setAttribute('aria-pressed',S.edit===v);b.disabled=v===1&&S.bands===2;});
+  const eh=$('e-hint');if(eh)eh.textContent=S.edit==='master'?'Drive feeds every band · ceiling sets the final stage':`Knobs now set the ${BAND_NAMES[S.edit].toLowerCase()} band only`;
   document.querySelectorAll('.mbx').forEach(e=>{e.classList.toggle('off',!S.mb);e.querySelectorAll('button').forEach(b=>b.tabIndex=S.mb?0:-1);e.setAttribute('aria-hidden',!S.mb);});
   document.querySelectorAll('[id$="-mblabel"]').forEach(e=>e.style.visibility=S.mb?'visible':'hidden');document.querySelectorAll('[id$="-mblabel"]').forEach(e=>e.textContent=S.mb?(S.bands===3?`MULTIBAND · ${XO[0]} Hz / ${XO[1]/1000} kHz`:`MULTIBAND · ${XO[0]} Hz`):'MULTIBAND');
   [6,12,24].forEach(v=>document.querySelectorAll('[id$="-s'+v+'"]').forEach(b=>b.setAttribute('aria-pressed',S.slope===v)));
@@ -297,6 +314,7 @@ function syncUI(){
   document.querySelectorAll('.mbro').forEach(e=>{e.classList.toggle('off',!S.mb);e.classList.toggle('na',S.mb&&e.dataset.b==='mid'&&S.bands===2);});
 }
 ['m'].forEach(buildControls);
+['master',0,1,2].forEach(v=>document.getElementById('e-'+v).addEventListener('click',()=>{S.edit=v;syncUI();}));
 
 const MONO='"JetBrains Mono", ui-monospace, monospace';
 function fit(cv,hf){const w=Math.max(1,Math.round(cv.getBoundingClientRect().width)),h=Math.round(hf(w)),d=window.devicePixelRatio||1;
