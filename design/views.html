@@ -160,9 +160,8 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
     <div id="pane-tb" hidden><canvas id="a1" aria-label="Wave view: linear waveform"></canvas></div>
     <div id="pane-curve" hidden><canvas id="b1" aria-label="Curve view"></canvas></div></div><div class="meterwrap"><canvas id="a2m" aria-label="Cut meter"></canvas></div></div>
   </div>
-  <div class="editbar mbx off"><span class="ctl-label">EDIT</span><div class="seg" role="group" aria-label="Knobs control">
-    <button type="button" id="e-master">MASTER</button><button type="button" id="e-0">LOW</button><button type="button" id="e-1">MID</button><button type="button" id="e-2">HIGH</button></div>
-    <span class="ctl-label" id="e-hint">Drive feeds every band · ceiling sets the final stage</span></div>
+  <div class="editbar mbx off"><div class="seg" role="group" aria-label="Knobs control">
+    <button type="button" id="e-master">MASTER</button><button type="button" id="e-0">LOW</button><button type="button" id="e-1">MID</button><button type="button" id="e-2">HIGH</button></div></div>
   <div class="controls" id="m-ctl"></div>
 </div>
 <p class="try"><b>Try:</b> switch views while the loop plays. The cut figures match across all three, because they come from the same measurement.</p>
@@ -271,7 +270,7 @@ function buildControls(prefix){
     <span class="k-label">${PARAMS[k].label}</span><span class="k-val"></span></div>`).join('')+
     `<div class="ctl-group"><span class="ctl-label">CHARACTER</span><div class="seg" role="group" aria-label="Clip character"><button type="button" id="${prefix}-hard">HARD</button><button type="button" id="${prefix}-soft">SOFT</button></div></div>
      <div class="ctl-group"><span class="ctl-label" id="${prefix}-mblabel">MULTIBAND</span><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="delta" id="${prefix}-mb" aria-pressed="false">MULTIBAND</button><span class="mbx off" style="display:flex;gap:6px"><div class="seg" role="group" aria-label="Number of bands"><button type="button" id="${prefix}-n2">2 BAND</button><button type="button" id="${prefix}-n3">3 BAND</button></div><div class="seg" role="group" aria-label="Crossover slope"><button type="button" id="${prefix}-s6">6 dB</button><button type="button" id="${prefix}-s12">12</button><button type="button" id="${prefix}-s24">24</button></div></span></div></div>
-     <div class="ctl-group"><span class="ctl-label">MONITOR</span><button type="button" class="delta" id="${prefix}-delta" aria-pressed="false">Δ DELTA</button></div>`;
+     <div class="ctl-group"><button type="button" class="delta" id="${prefix}-delta" aria-pressed="false">Δ DELTA</button></div>`;
   Object.keys(PARAMS).forEach(k=>{const el=document.getElementById(`${prefix}-k-${k}`),P=PARAMS[k];knobs.push({el,k});
     let sy=0,sv=0;
     el.addEventListener('pointerdown',e=>{el.setPointerCapture(e.pointerId);sy=e.clientY;sv=tgt()[k];e.preventDefault();el.focus();});
