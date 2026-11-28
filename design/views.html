@@ -176,8 +176,10 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 .plug{position:relative}
 .gear{font:500 11px var(--f-mono); letter-spacing:.1em; color:var(--p-label); background:var(--p-bezel); border:1px solid transparent; border-radius:4px; padding:5px 9px; cursor:pointer}
 .gear[aria-expanded="true"]{color:var(--p-text); border-color:var(--p-label)}
-.viewpanel{position:absolute; z-index:4; top:50px; left:12px; width:min(460px,calc(100% - 24px)); background:var(--p-face); border:1px solid var(--p-label); border-radius:8px; padding:14px; display:grid; gap:12px; box-shadow:0 16px 40px -12px rgba(0,0,0,.6)}
-.vp-row{display:grid; gap:6px}
+.viewpanel{position:absolute; z-index:4; top:50px; left:12px; width:min(780px,calc(100% - 24px)); max-height:calc(100% - 62px); overflow:auto; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:20px; background:var(--p-face); border:1px solid var(--p-label); border-radius:8px; padding:14px; display:grid; gap:12px; box-shadow:0 16px 40px -12px rgba(0,0,0,.6)}
+.vp-row{display:grid; gap:6px; align-content:start}
+.vp-row.full{grid-column:1/-1}
+@media (max-width:700px){.viewpanel{grid-template-columns:minmax(0,1fr)}}
 .vp-row .seg{flex-wrap:wrap}
 .vp-note{font:400 11px var(--f-mono); color:var(--p-label)}
 .plug.lightgui .k-track{stroke:#9aa3af} .plug.lightgui .k-cap{fill:#eef0f3; stroke:#aab2bd} .plug.lightgui .k-ptr{stroke:#141a22}
@@ -250,9 +252,9 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
     <div class="vp-row"><span class="ctl-label">STEREO MODE</span><div class="seg" id="vp-stereo"></div><span class="vp-note">Mid/side clips the sum and difference separately, so the side (width) can be cut on its own.</span></div>
     <div class="vp-row"><span class="ctl-label">CEILING SAFETY</span><div class="seg" id="vp-safety"></div><span class="vp-note">Holds the final left/right output at the ceiling. Catches peaks rebuilt by the oversampling filters and peaks created when mid/side is decoded back to left/right.</span></div>
     <div class="vp-row"><span class="ctl-label">WINDOW SIZE</span><div class="seg" id="vp-size"></div></div>
-    <div class="vp-row"><span class="ctl-label">OVERSAMPLING · LINEAR-PHASE HALFBAND</span><div class="seg" id="vp-os"></div><span class="vp-note" id="vp-osnote"></span></div>
-    <div class="vp-row"><span class="ctl-label">INTERFACE</span><div class="seg" id="vp-gui"></div></div>
-    <div class="vp-row"><span class="ctl-label">METERING</span><div class="seg" id="vp-meter"></div></div>
+    <div class="vp-row full"><span class="ctl-label">OVERSAMPLING · LINEAR-PHASE HALFBAND</span><div class="seg" id="vp-os"></div><span class="vp-note" id="vp-osnote"></span></div>
+    <div class="vp-row full"><span class="ctl-label">INTERFACE</span><div class="seg" id="vp-gui"></div></div>
+    <div class="vp-row full"><span class="ctl-label">METERING</span><div class="seg" id="vp-meter"></div></div>
     <div class="vp-row"><span class="ctl-label">CUT METER SCALE</span><div class="seg" id="vp-step"></div></div>
     <div class="vp-row"><span class="ctl-label">CUT LABELS ON WAVEFORM</span><div class="seg" id="vp-labels"></div></div>
     <div class="vp-row"><span class="ctl-label">BAND OVERLAYS (MULTIBAND)</span><div class="seg" id="vp-overlays"></div></div>
@@ -331,22 +333,31 @@ const GUI_THEMES={
   graphite:{name:'Graphite','--p-face':'#232a35','--p-bezel':'#151a22','--p-label':'#8693a6','--p-text':'#dfe6ef'},
   midnight:{name:'Midnight','--p-face':'#141a2b','--p-bezel':'#0a0e19','--p-label':'#7d8bb0','--p-text':'#e2e8f7'},
   warm:{name:'Walnut','--p-face':'#2e2621','--p-bezel':'#1b1613','--p-label':'#a39280','--p-text':'#f0e6da'},
-  light:{name:'Light','--p-face':'#d7dbe1','--p-bezel':'#aab2bd','--p-label':'#4d5765','--p-text':'#141a22'}};
+  light:{name:'Light',light:true,'--p-face':'#d7dbe1','--p-bezel':'#aab2bd','--p-label':'#4d5765','--p-text':'#141a22'},
+  slate:{name:'Slate','--p-face':'#2c333b','--p-bezel':'#1d2329','--p-label':'#94a0ad','--p-text':'#e8edf2'},
+  forest:{name:'Forest','--p-face':'#1f2a25','--p-bezel':'#131b17','--p-label':'#88a296','--p-text':'#e3efe8'},
+  plum:{name:'Plum','--p-face':'#2a2132','--p-bezel':'#1a141f','--p-label':'#a291b3','--p-text':'#efe6f6'},
+  onyx:{name:'Onyx','--p-face':'#141414','--p-bezel':'#050505','--p-label':'#8a8a8a','--p-text':'#f2f2f2'},
+  sand:{name:'Sand',light:true,'--p-face':'#e4dccd','--p-bezel':'#bfb39c','--p-label':'#5e5444','--p-text':'#1f1a12'}};
 const METER_THEMES={
   classic:{name:'Classic',kept:'#9fe3ff',shave:'#ff4f8b',ceil:'#ffb547'},
   heat:{name:'Heat',kept:'#8be07a',shave:'#ff5a3c',ceil:'#ffd84a'},
   mono:{name:'Mono',kept:'#c9d1db',shave:'#ff7a45',ceil:'#ffffff'},
-  cvd:{name:'Colorblind',kept:'#56b4e9',shave:'#e69f00',ceil:'#f0e442'}};
+  cvd:{name:'Colorblind',kept:'#56b4e9',shave:'#e69f00',ceil:'#f0e442'},
+  ocean:{name:'Ocean',kept:'#4fd1c5',shave:'#ff7b6b',ceil:'#ffd166'},
+  neon:{name:'Neon',kept:'#7cf9ff',shave:'#ff3df2',ceil:'#c6ff3d'},
+  vintage:{name:'Vintage',kept:'#e9d8a6',shave:'#d1495b',ceil:'#f4a259'},
+  ice:{name:'Ice',kept:'#cfe8ff',shave:'#7aa2ff',ceil:'#ffffff'}};
 const SET={gui:'graphite',meter:'classic',step:3,labels:true,overlays:true,strip:false,size:'M'};
 const SIZES={S:760,M:940,L:1140,XL:1340};
 try{Object.assign(SET,JSON.parse(localStorage.getItem('smplclip-view')||'{}'));}catch(e){}
 function applyView(){const plug=document.querySelector('.plug'),G=GUI_THEMES[SET.gui]||GUI_THEMES.graphite,M=METER_THEMES[SET.meter]||METER_THEMES.classic;
   Object.keys(G).forEach(k=>{if(k.startsWith('--'))plug.style.setProperty(k,G[k]);});
   Object.assign(C,{kept:M.kept,shave:M.shave,ceil:M.ceil});plug.style.setProperty('--p-kept',M.kept);plug.style.setProperty('--p-shave',M.shave);plug.style.setProperty('--p-ceil',M.ceil);
-  plug.classList.toggle('lightgui',SET.gui==='light');plug.style.setProperty('--plugw',(SIZES[SET.size]||940)+'px');
+  plug.classList.toggle('lightgui',!!G.light);plug.style.setProperty('--plugw',(SIZES[SET.size]||940)+'px');
   try{localStorage.setItem('smplclip-view',JSON.stringify(SET));}catch(e){}}
 /* ---------------- state ---------------- */
-const S={drive:6,ceiling:-6,knee:0.5,output:0,delta:false,bypass:false,mb:false,slope:6,bands:3,edit:0,os:8,stereo:'lr',safety:true,link:false,
+const S={drive:6,ceiling:-6,knee:0.5,output:0,delta:false,bypass:false,mb:false,slope:6,bands:3,edit:0,os:1,stereo:'lr',safety:false,link:false,
   band:[0,1,2].map(()=>({drive:0,ceiling:-6,knee:0.5}))};
 const XO=[150,2500];
 /* TONE: pre-clip EQ. Frequencies are parametric points, not band ranges. */
