@@ -263,13 +263,13 @@ function xover(f,slope){
 /* ---------------- processing ---------------- */
 const inp=new Float32Array(LEN), out=new Float32Array(LEN);
 const bIn=new Float32Array(NB), bOut=new Float32Array(NB), bInMn=new Float32Array(NB), bOutMn=new Float32Array(NB), bClip=new Uint16Array(NB), bSh=new Float32Array(NB);
-const bandSh=[0,1,2,3].map(()=>new Float32Array(NB)), bandIn=[0,1,2].map(()=>new Float32Array(NB));
+const bandSh=[0,1,2,3].map(()=>new Float32Array(NB)), bandIn=[0,1,2].map(()=>new Float32Array(NB)), bandOut=[0,1,2].map(()=>new Float32Array(NB));
 const E={peakIn:1,peakDelta:0,c:0.5,s:0.25,bypassGain:1};
 const HW=(SR*0.04)|0;
 function process(){
   const g=db2lin(S.drive), c=db2lin(S.ceiling), k=kneeK();
   E.c=c; E.s=c-k*c; bIn.fill(0);bOut.fill(0);bInMn.fill(0);bOutMn.fill(0);bClip.fill(0);
-  bandSh.forEach(a=>a.fill(0)); bandIn.forEach(a=>a.fill(0));
+  bandSh.forEach(a=>a.fill(0)); bandIn.forEach(a=>a.fill(0)); bandOut.forEach(a=>a.fill(0));
   let mb=null;
   if(S.mb){mb=new Float32Array(LEN);const three=S.bands===3,x1=xover(XO[0],S.slope),x2=three?xover(XO[1],S.slope):null,ap=(three&&S.slope!==6)?xover(XO[1],S.slope):null;
     const bo=[0,1,2,3].map(()=>new Float32Array(NB)),bs=new Float32Array(NB);
@@ -279,6 +279,7 @@ function process(){
       if(pass){mb[i]=y;const b=(i/BIN)|0,v=[v0,v1,v2],o=[lc,mc,hc];
         for(let j=0;j<3;j++){const a=Math.abs(v[j]),q=Math.abs(o[j]);if(a>bandIn[j][b])bandIn[j][b]=a;if(q>bo[j][b])bo[j][b]=q;}
         const as=Math.abs(sum),ay=Math.abs(y);if(as>bs[b])bs[b]=as;if(ay>bo[3][b])bo[3][b]=ay;}}
+    for(let j=0;j<3;j++)bandOut[j].set(bo[j]);
     for(let b=0;b<NB;b++){for(let j=0;j<3;j++)bandSh[j][b]=bandIn[j][b]>1e-6?Math.max(0,lin2db(bandIn[j][b])-lin2db(bo[j][b])):0;
       bandSh[3][b]=bs[b]>1e-6?Math.max(0,lin2db(bs[b])-lin2db(bo[3][b])):0;}}
   let pk=0,pd=0,ro=0,rd=0;const og=db2lin(S.output);
@@ -382,11 +383,11 @@ function cutFlag(g,x,y,hh,unit){tag(g,x,y,fmtDb(-hh.shave)+(unit||''),C.shave,SH
   if(!items.length)return;g.font=`500 9px ${MONO}`;const ws=items.map(i=>g.measureText(i.t).width+8),tot=ws.reduce((a,b)=>a+b,0)+(items.length-1)*3;let cx=x-tot/2;
   items.forEach((it,q)=>{g.fillStyle=it.c;g.beginPath();g.roundRect?g.roundRect(cx,y+10,ws[q],13,2):g.rect(cx,y+10,ws[q],13);g.fill();g.fillStyle=INK;g.textAlign='left';g.textBaseline='middle';g.fillText(it.t,cx+4,y+17);cx+=ws[q]+3;});}
 const WIN=1.25;
-function cols(p,n,win){const bpp=(win*SR/BIN)/n,pb=p/BIN,r={iM:new Float32Array(n),im:new Float32Array(n),oM:new Float32Array(n),om:new Float32Array(n),cl:new Uint8Array(n),bm:[0,1,2].map(()=>new Float32Array(n)),bpp};
-  for(let x=0;x<n;x++){const be=pb-(n-x)*bpp,b0=Math.floor(be-bpp),b1=Math.max(b0,Math.floor(be)-1);let a=-9,b=9,c=-9,d=9,k=0,m0=0,m1=0,m2=0;
+function cols(p,n,win){const bpp=(win*SR/BIN)/n,pb=p/BIN,r={iM:new Float32Array(n),im:new Float32Array(n),oM:new Float32Array(n),om:new Float32Array(n),cl:new Uint8Array(n),bm:[0,1,2].map(()=>new Float32Array(n)),bo:[0,1,2].map(()=>new Float32Array(n)),bpp};
+  for(let x=0;x<n;x++){const be=pb-(n-x)*bpp,b0=Math.floor(be-bpp),b1=Math.max(b0,Math.floor(be)-1);let a=-9,b=9,c=-9,d=9,k=0,m0=0,m1=0,m2=0,o0=0,o1=0,o2=0;
     for(let bb=b0;bb<=b1;bb++){const i=mod(bb,NB);a=Math.max(a,bIn[i]);b=Math.min(b,bInMn[i]);c=Math.max(c,bOut[i]);d=Math.min(d,bOutMn[i]);if(S.mb?Math.max(bandSh[0][i],bandSh[1][i],bandSh[2][i],bandSh[3][i])>0.05:bSh[i]>0.05)k++;
-      if(S.mb){m0=Math.max(m0,bandIn[0][i]);m1=Math.max(m1,bandIn[1][i]);m2=Math.max(m2,bandIn[2][i]);}}
-    r.iM[x]=a;r.im[x]=b;r.oM[x]=c;r.om[x]=d;r.cl[x]=k?1:0;r.bm[0][x]=m0;r.bm[1][x]=m1;r.bm[2][x]=m2;}return r;}
+      if(S.mb){m0=Math.max(m0,bandIn[0][i]);m1=Math.max(m1,bandIn[1][i]);m2=Math.max(m2,bandIn[2][i]);o0=Math.max(o0,bandOut[0][i]);o1=Math.max(o1,bandOut[1][i]);o2=Math.max(o2,bandOut[2][i]);}}
+    r.iM[x]=a;r.im[x]=b;r.oM[x]=c;r.om[x]=d;r.cl[x]=k?1:0;r.bm[0][x]=m0;r.bm[1][x]=m1;r.bm[2][x]=m2;r.bo[0][x]=o0;r.bo[1][x]=o1;r.bo[2][x]=o2;}return r;}
 function hitsInWindow(p,win,fn){hits.forEach(h=>{const age=mod(p-h.pidx,LEN);if(age<=win*SR)fn(h,age);});}
 /* band ceiling lines; returns tags for stacking. yOf(db,sign) */
 function bandLines(g,key,x0,x1,yOf,mirror,taken){const tags=[];GEO[key].bands=[];if(!S.mb)return tags;
@@ -398,6 +399,21 @@ function bandLines(g,key,x0,x1,yOf,mirror,taken){const tags=[];GEO[key].bands=[]
 function bandEnvelopes(g,r,n,x0,yOf,mirror){if(!S.mb)return;activeBands().forEach(j=>{g.save();g.strokeStyle=BAND_COL[j];g.globalAlpha=S.edit===j?1:.75;g.lineWidth=S.edit===j?1.6:1.1;
   (mirror?[1,-1]:[1]).forEach(sg=>{g.beginPath();let st=false,env=0;for(let x=0;x<n;x++){env=Math.max(r.bm[j][x],env*0.9);const v=env;if(v<1e-4){st=false;continue;}const y=yOf(v,sg);if(!st){g.moveTo(x0+x,y);st=true;}else g.lineTo(x0+x,y);}g.stroke();});g.restore();});}
 const GEO={a1:{},a2:{},b1:{}},VM={a1:1};
+const focusBand=()=>(S.mb&&S.edit!=='master')?S.edit:null;
+/* single-band view: band level (kept in band color, cut in pink), band ceiling only */
+function drawFocus(g,key,r,n,padL,w,padR,yOf,mirror,p,ph,pt,bot){const j=focusBand(),col=BAND_COL[j],db=S.band[j].ceiling;
+  for(let x=0;x<n;x++){const a=r.bm[j][x],o=r.bo[j][x];if(a<1e-5)continue;
+    (mirror?[1,-1]:[1]).forEach(sg=>{const yo=yOf(o,sg),ya=yOf(a,sg),yb=mirror?yOf(0,1):bot;
+      g.fillStyle=col;g.globalAlpha=.75;g.fillRect(padL+x,Math.min(yo,yb),1,Math.abs(yb-yo));g.globalAlpha=1;
+      if(a-o>1e-5){g.fillStyle=C.shave;g.fillRect(padL+x,Math.min(ya,yo),1,Math.abs(yo-ya));}});}
+  const ys=mirror?[yOf(db2lin(db),1),yOf(db2lin(db),-1)]:[yOf(db2lin(db),1)];
+  ys.forEach(y=>hline(g,padL,w-padR,y,col,BAND_DASH[j],2));
+  GEO[key].ceilY=[];GEO[key].bands=ys.map(y=>({j,y}));
+  hitsInWindow(p,WIN,(hh,age)=>{const c=hh.bc[j];if(c<.15)return;const x=ph-age/(r.bpp*BIN);if(x<padL+30||x>w-120)return;
+    let pk=0;const xi=Math.round(x-padL);for(let q=Math.max(0,xi-6);q<Math.min(n,xi+6);q++)pk=Math.max(pk,r.bm[j][q]);
+    tag(g,x,Math.max(pt+2,yOf(pk,1)-11),fmtDb(-c)+' dB',C.shave,SH,'center');});
+  tag(g,padL+6,pt+4,BAND_NAMES[j]+' BAND ONLY',col,INK,'left');
+  return [{y:ys[0]-10,text:BAND_NAMES[j][0]+' '+fmtDb(db),bg:col,fg:INK}];}
 
 /* ---------------- LVL view ---------------- */
 function drawLvl(p){const {g,w,h}=fit($('a2'),w=>Math.max(260,Math.min(340,w*.42)));
@@ -406,6 +422,7 @@ function drawLvl(p){const {g,w,h}=fit($('a2'),w=>Math.max(260,Math.min(340,w*.42
   GEO.a2.ceilY=[Y(ceilDb)];GEO.a2.dbAt=y=>topDb-(y-pt)/(h-pt-pb)*(topDb-botDb);
   for(let d=botDb;d<=topDb;d+=6){hline(g,padL,w-padR,Y(d),d===0?C.gridHi:C.grid);txt(g,fmtDb(d,0)+(d===0?' dBFS':''),padL-6,Y(d),'right');}
   const ph=Math.round(padL+(w-padL-padR)*.97),n=ph-padL,r=cols(p,n,WIN);
+  if(focusBand()!==null){const t=drawFocus(g,'a2',r,n,padL,w,padR,v=>Y(lin2db(v)),false,p,ph,pt,Y(botDb));stackTags(g,w-padR-4,t,pt+2,h-pb-8);return;}
   for(let x=0;x<n;x++){const ai=Math.max(r.iM[x],-r.im[x]),ao=Math.max(r.oM[x],-r.om[x]),di=lin2db(ai),dO=lin2db(ao);
     g.fillStyle=S.mb?'rgba(159,227,255,.45)':'rgba(159,227,255,.8)';g.fillRect(padL+x,Y(dO),1,Y(botDb)-Y(dO));
     if(di-dO>.05){g.fillStyle=C.shave;g.fillRect(padL+x,Y(di),1,Y(dO)-Y(di));}}
@@ -423,6 +440,7 @@ function drawWave(p){const {g,w,h}=fit($('a1'),w=>Math.max(260,Math.min(340,w*.4
   let ly=-99;[12,6,3,0,-3,-6,-12,-24].forEach(d=>{const a=db2lin(d);if(a>vm*.99)return;const y=Y(a);[a,-a].forEach(v=>hline(g,padL,w-padR,Y(v),d===0?C.gridHi:C.grid));if(mid-y<12||y-ly<12)return;ly=y;txt(g,fmtDb(d,0),padL-6,y,'right');txt(g,fmtDb(d,0),padL-6,Y(-a),'right');});
   hline(g,padL,w-padR,mid,C.gridHi);txt(g,'−∞',padL-6,mid,'right');
   const ph=Math.round(padL+(w-padL-padR)*.82),n=ph-padL,r=cols(p,n,WIN);
+  if(focusBand()!==null){const t=drawFocus(g,'a1',r,n,padL,w,padR,(v,sg)=>Y(sg*v),true,p,ph,10,mid);g.fillStyle='rgba(223,230,239,.35)';g.fillRect(ph,8,1,h-20);stackTags(g,w-padR-2,t,10,mid-12);return;}
   g.fillStyle=C.shave;for(let x=0;x<n;x++){if(r.iM[x]>r.oM[x]+1e-4)g.fillRect(padL+x,Y(r.iM[x]),1,Y(r.oM[x])-Y(r.iM[x]));if(r.im[x]<r.om[x]-1e-4)g.fillRect(padL+x,Y(r.om[x]),1,Y(r.im[x])-Y(r.om[x]));}
   g.fillStyle=S.mb?'rgba(159,227,255,.5)':'rgba(159,227,255,.85)';for(let x=0;x<n;x++)g.fillRect(padL+x,Y(r.oM[x]),1,Math.max(1,Y(r.om[x])-Y(r.oM[x])));
   bandEnvelopes(g,r,n,padL,(v,sg)=>Y(sg*v),true);
