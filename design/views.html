@@ -179,8 +179,11 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 .viewpanel{position:absolute; z-index:4; top:50px; left:12px; width:min(780px,calc(100% - 24px)); max-height:calc(100% - 62px); overflow:auto; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:20px; background:var(--p-face); border:1px solid var(--p-label); border-radius:8px; padding:14px; display:grid; gap:12px; box-shadow:0 16px 40px -12px rgba(0,0,0,.6)}
 .vp-row{display:grid; gap:6px; align-content:start}
 .vp-row.full{grid-column:1/-1}
+.vp-row{justify-items:center; text-align:center}
+.vp-row .seg{display:flex; width:100%; flex-wrap:nowrap}
+.vp-row .seg button{flex:1 1 0; min-width:0; text-align:center; padding-left:4px; padding-right:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+@media (max-width:700px){.vp-row .seg:has(button:nth-child(6)){flex-wrap:wrap} .vp-row .seg:has(button:nth-child(6)) button{flex:1 1 30%}}
 @media (max-width:700px){.viewpanel{grid-template-columns:minmax(0,1fr)}}
-.vp-row .seg{flex-wrap:wrap}
 .vp-note{font:400 11px var(--f-mono); color:var(--p-label)}
 .plug.lightgui .k-track{stroke:#9aa3af} .plug.lightgui .k-cap{fill:#eef0f3; stroke:#aab2bd} .plug.lightgui .k-ptr{stroke:#141a22}
 .plug.lightgui .seg{background:#2b323d} .plug.lightgui .seg button{color:#c6ccd5} .plug.lightgui .seg button[aria-pressed="true"]{background:#4a5464; color:#ffffff}
