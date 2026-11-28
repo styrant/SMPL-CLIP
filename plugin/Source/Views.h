@@ -18,7 +18,7 @@ public:
     std::function<void (int)> onZoom;
 protected:
     Ctx& ctx; Geo geo; bool hover = false; juce::Point<float> hp; juce::String dragId; int dragMode = 0; // 1 ceiling, 2 band, 3 knee
-    struct Cols { int n = 0; double bpp = 1; int64_t start = 0; std::vector<float> iM, im, oM, om, bm[3], bo[3]; std::vector<uint8_t> cl; };
+    struct Cols { int n = 0; double bpp = 1, col0 = 0; int64_t start = 0; std::vector<float> iM, im, oM, om, bm[3], bo[3]; std::vector<uint8_t> cl; };
     Cols columns (int n) const;
     std::vector<TagItem> bandLines (juce::Graphics&, float x0, float x1, std::function<float (float, int)> yOf, bool mirror, std::vector<float> taken);
     void bandEnvelopes (juce::Graphics&, const Cols&, float x0, std::function<float (float, int)> yOf, bool mirror);

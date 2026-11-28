@@ -28,14 +28,17 @@ void ScopeBase::dashLine (Graphics& g, float x0, float x1, float y, Colour c, st
 ScopeBase::Cols ScopeBase::columns (int n) const
 {
     Cols c; c.n = jmax (1, n); const auto& m = ctx.model; const int W = m.binsInWindow();
-    c.bpp = (double) W / c.n; c.start = m.now() - W;
+    // Columns are locked to absolute bin positions, so each column always covers the same bins
+    // as the view scrolls. Re-slicing the bins every frame is what made the trace shimmer.
+    c.bpp = (double) W / c.n; c.col0 = std::floor ((double) m.now() / c.bpp) - c.n;
+    c.start = (int64_t) std::floor (c.col0 * c.bpp);
     for (auto* v : { &c.iM, &c.im, &c.oM, &c.om }) v->assign ((size_t) c.n, 0);
     for (int j = 0; j < 3; ++j) { c.bm[j].assign ((size_t) c.n, 0); c.bo[j].assign ((size_t) c.n, 0); }
     c.cl.assign ((size_t) c.n, 0);
     const bool mb = ctx.mb();
     for (int x = 0; x < c.n; ++x)
     {
-        const int64_t b0 = c.start + (int64_t) std::floor (x * c.bpp), b1 = jmax (b0, c.start + (int64_t) std::floor ((x + 1) * c.bpp) - 1);
+        const int64_t b0 = (int64_t) std::floor ((c.col0 + x) * c.bpp), b1 = jmax (b0, (int64_t) std::floor ((c.col0 + x + 1) * c.bpp) - 1);
         float a = 0, b = 0, cc = 0, d = 0; bool k = false;
         for (int64_t bb = b0; bb <= b1; ++bb)
         {
@@ -130,6 +133,7 @@ void ScopeBase::hoverReadout (Graphics& g, const Cols& c, float padL, float ph, 
 void ScopeBase::mouseMove (const MouseEvent& e)
 {
     hover = true; hp = e.position;
+    if (e.position.x < 48) { setMouseCursor (MouseCursor::UpDownResizeCursor); return; }
     bool near = false;
     if (geo.knee.getDistanceFrom (e.position) < 12) { setMouseCursor (MouseCursor::LeftRightResizeCursor); return; }
     for (auto& b : geo.bandY) near = near || std::abs (e.position.y - b.second) < 7;
@@ -164,7 +168,8 @@ void ScopeBase::mouseUp (const MouseEvent&) { if (dragMode) ctx.end (dragId); dr
 
 void ScopeBase::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 {
-    if ((e.mods.isCtrlDown() || e.mods.isShiftDown() || e.mods.isAltDown()) && onZoom) onZoom (w.deltaY < 0 ? 1 : -1);
+    if ((e.mods.isCtrlDown() || e.mods.isShiftDown() || e.mods.isAltDown()) && onZoom) { onZoom (w.deltaY < 0 ? 1 : -1); return; }
+    if (e.position.x < 48) ctx.floorDb = jlimit (-96.0f, -12.0f, ctx.floorDb + (w.deltaY > 0 ? 6.0f : -6.0f)); // scroll on the dB scale: raise / lower the floor
 }
 
 // ------------------------------------------------------------------ LVL
@@ -176,10 +181,11 @@ void LvlView::paint (Graphics& g)
     auto c = columns (n);
     float pk = 0; for (int x = 0; x < n; ++x) pk = jmax (pk, c.iM[(size_t) x], -c.im[(size_t) x]);
     const float ceilDb = ctx.get (ID::ceiling), knee = ctx.get (ID::knee);
-    const float topDb = jmax (6.0f, std::ceil ((lin2db (pk) + 2) / 3) * 3), botDb = -36;
+    const float topDb = jmax (6.0f, std::ceil ((lin2db (pk) + 2) / 3) * 3), botDb = ctx.floorDb;
     auto Y = [&] (float d) { return pt + (topDb - jlimit (botDb, topDb, d)) / (topDb - botDb) * (h - pt - pb); };
     geo.ceilY = { Y (ceilDb) }; geo.dbAt = [=] (float y) { return topDb - (y - pt) / (h - pt - pb) * (topDb - botDb); }; geo.knee = { -100, -100 }; geo.dbAtX = nullptr;
-    for (float d = botDb; d <= topDb; d += 6) { dashLine (g, padL, w - padR, Y (d), d == 0 ? P.gridHi : P.grid, {}); txt (g, fmtDb (d, 0) + (d == 0 ? " dBFS" : ""), padL - 6, Y (d), 2, P.slabel); }
+    const float gstep = topDb - botDb > 60 ? 12.0f : 6.0f;
+    for (float d = topDb - std::fmod (topDb, gstep); d >= botDb; d -= gstep) { dashLine (g, padL, w - padR, Y (d), d == 0 ? P.gridHi : P.grid, {}); txt (g, fmtDb (d, 0) + (d == 0 ? " dBFS" : ""), padL - 6, Y (d), 2, P.slabel); }
 
     const int fb = ctx.focusBand();
     if (fb >= 0)
@@ -197,7 +203,7 @@ void LvlView::paint (Graphics& g)
         if (ctx.labels)
             for (auto& hit : ctx.model.hits (c.start, c.start + ctx.model.binsInWindow()))
             {
-                const float x = padL + (float) ((hit.idx - c.start) / c.bpp); if (x < padL + 30 || x > w - 120 || hit.band[fb] < 0.15f) continue;
+                const float x = padL + (float) ((double) hit.idx / c.bpp - c.col0); if (x < padL + 30 || x > w - 120 || hit.band[fb] < 0.15f) continue;
                 drawTag (g, x, jmax (pt + 2, Y (lin2db (ctx.model.at (hit.idx).bandIn[fb])) - 11), fmtDb (-hit.band[fb]) + " dB", P.shave, Colour (0xff1a0710), 1);
             }
         drawTag (g, padL + 6, pt + 4, String (BAND_NAMES[fb]) + " BAND ONLY", col, P.ink, 0);
@@ -206,13 +212,17 @@ void LvlView::paint (Graphics& g)
         return;
     }
     const bool dimKept = ctx.mb() && ctx.overlays;
+    Path kept, cut; kept.startNewSubPath (padL, Y (botDb));
     for (int x = 0; x < n; ++x)
     {
         const float ai = jmax (c.iM[(size_t) x], -c.im[(size_t) x]), ao = jmax (c.oM[(size_t) x], -c.om[(size_t) x]);
         const float di = lin2db (ai), dO = lin2db (ao);
-        g.setColour (P.kept.withAlpha (dimKept ? 0.45f : 0.8f)); g.fillRect (padL + x, Y (dO), 1.0f, Y (botDb) - Y (dO));
-        if (di - dO > 0.05f) { g.setColour (P.shave); g.fillRect (padL + x, Y (di), 1.0f, Y (dO) - Y (di)); }
+        kept.lineTo (padL + x, Y (dO)); kept.lineTo (padL + x + 1, Y (dO));
+        if (di - dO > 0.05f) cut.addRectangle (padL + x, Y (di), 1.0f, Y (dO) - Y (di));
     }
+    kept.lineTo (padL + n, Y (botDb)); kept.closeSubPath();
+    g.setColour (P.kept.withAlpha (dimKept ? 0.45f : 0.8f)); g.fillPath (kept);
+    g.setColour (P.shave); g.fillPath (cut);
     bandEnvelopes (g, c, padL, [&] (float v, int) { return Y (lin2db (v)); }, false);
     dashLine (g, padL, w - padR, Y (ceilDb), P.ceil, { 5, 4 });
     std::vector<TagItem> tags { { Y (ceilDb) - 10, "CEIL " + fmtDb (ceilDb), P.ceil, Colour (0xff221505) } };
@@ -222,7 +232,7 @@ void LvlView::paint (Graphics& g)
     if (ctx.labels)
         for (auto& hit : ctx.model.hits (c.start, c.start + ctx.model.binsInWindow()))
         {
-            const float x = padL + (float) ((hit.idx - c.start) / c.bpp); if (x < padL + 30 || x > w - 120) continue;
+            const float x = padL + (float) ((double) hit.idx / c.bpp - c.col0); if (x < padL + 30 || x > w - 120) continue;
             cutFlag (g, x, jmax (pt + 2, Y (lin2db (hit.inPk)) - 11), hit, false);
         }
     hoverReadout (g, c, padL, ph, pt, h - pb);
@@ -284,7 +294,7 @@ void WaveView::paint (Graphics& g)
     if (ctx.labels)
         for (auto& hit : ctx.model.hits (c.start, c.start + ctx.model.binsInWindow()))
         {
-            const float x = padL + (float) ((hit.idx - c.start) / c.bpp); if (x < padL + 4) continue;
+            const float x = padL + (float) ((double) hit.idx / c.bpp - c.col0); if (x < padL + 4) continue;
             const auto& B = ctx.model.at (hit.idx);
             const float yi = Y (hit.sign * hit.inPk), yo = Y (hit.sign * jmax (B.outMax, -B.outMin));
             g.setColour (P.stext); g.drawLine (x + 0.5f, yi, x + 0.5f, yo); g.drawLine (x - 3, yi, x + 4, yi); g.drawLine (x - 3, yo, x + 4, yo);
@@ -298,14 +308,14 @@ void WaveView::paint (Graphics& g)
 // ------------------------------------------------------------------ CURVE
 void CurveView::paint (Graphics& g)
 {
-    const float w = (float) getWidth(), h = (float) getHeight(), R0 = -36, R1 = 18, pl = 40, pr = 8, pt = 14, pb = 30;
+    const float w = (float) getWidth(), h = (float) getHeight(), R0 = ctx.floorDb, R1 = 18, pl = 40, pr = 8, pt = 14, pb = 30;
     auto& P = ctx.pal; g.fillAll (P.screen);
     auto X = [&] (float d) { return pl + (jlimit (R0, R1, d) - R0) / (R1 - R0) * (w - pl - pr); };
     auto Yc = [&] (float d) { return pt + (R1 - jlimit (R0, R1, d)) / (R1 - R0) * (h - pt - pb); };
     for (float d = R0; d <= R1; d += 6)
     {
         g.setColour (d == 0 ? P.gridHi : P.grid); g.fillRect (std::round (X (d)), pt, 1.0f, h - pt - pb); g.fillRect (pl, std::round (Yc (d)), w - pl - pr, 1.0f);
-        if ((int) d % 12 == 0) { txt (g, fmtDb (d, 0), X (d), h - pb + 10, 1, P.slabel); txt (g, fmtDb (d, 0), pl - 4, Yc (d), 2, P.slabel); }
+        if ((int) d % (R1 - R0 > 72 ? 24 : 12) == 0) { txt (g, fmtDb (d, 0), X (d), h - pb + 10, 1, P.slabel); txt (g, fmtDb (d, 0), pl - 4, Yc (d), 2, P.slabel); }
     }
     txt (g, CharPointer_UTF8 ("INPUT dBFS \xe2\x86\x92"), w - pr, h - 8, 2, P.slabel);
     const float ceilDb = ctx.get (ID::ceiling), c = db2lin (ceilDb), k = ctx.get (ID::knee), sLin = c - k * c;

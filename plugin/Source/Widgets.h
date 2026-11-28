@@ -10,6 +10,7 @@ struct Ctx
     GuiModel& model;
     Pal pal;
     int editBand = 0, tab = 0, toneSel = 0, step = 3;
+    float floorDb = -36.0f;   // bottom of the LVL and CURVE scales
     bool labels = true, overlays = true;
 
     float get (const juce::String& id) const { return apvts.getRawParameterValue (id)->load(); }

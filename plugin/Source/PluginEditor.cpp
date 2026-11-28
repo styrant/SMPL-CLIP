@@ -39,7 +39,7 @@ public:
         setWantsKeyboardFocus (true);
         auto& v = ed.proc.view;
         ctx.labels = v.getProperty ("labels", true); ctx.overlays = v.getProperty ("overlays", true); ctx.step = v.getProperty ("step", 3);
-        ctx.tab = v.getProperty ("tab", 0); viewIdx = v.getProperty ("view", 0); stripOpen = v.getProperty ("strip", false);
+        ctx.tab = v.getProperty ("tab", 0); ctx.floorDb = (float) v.getProperty ("floor", -36.0); ctx.model.windowSec = (float) v.getProperty ("window", 1.25); viewIdx = v.getProperty ("view", 0); stripOpen = v.getProperty ("strip", false);
 
         for (auto* c : std::initializer_list<Component*> { &settingsBtn, &viewSeg, &undoBtn, &redoBtn, &presetBtn, &abSeg, &copyBtn, &freezeBtn, &zoomOut, &zoomIn,
                                                           &lvl, &wave, &curve, &meter, &strip, &stripBtn, &drive, &ceiling, &knee, &output, &bd, &bc, &bk,
@@ -104,9 +104,9 @@ public:
     void toggle (const String& id) { ctx.set (id, ctx.get (id) > 0.5f ? 0.0f : 1.0f); }
     void zoom (int d)
     {
-        static const float Z[] = { 0.25f, 0.5f, 0.75f, 1.25f, 2.0f };
-        int i = 3; for (int q = 0; q < 5; ++q) if (std::abs (Z[q] - ctx.model.windowSec) < 0.01f) i = q;
-        ctx.model.windowSec = Z[jlimit (0, 4, i + d)];
+        static const float Z[] = { 0.25f, 0.5f, 0.75f, 1.25f, 2.0f, 3.0f, 5.0f, 10.0f, 20.0f };
+        int i = 3; for (int q = 0; q < 9; ++q) if (std::abs (Z[q] - ctx.model.windowSec) < 0.01f) i = q;
+        ctx.model.windowSec = Z[jlimit (0, 8, i + d)]; ed.proc.view.setProperty ("window", ctx.model.windowSec, nullptr);
     }
     void showPresets()
     {
@@ -193,7 +193,7 @@ public:
         g.setColour (P.shave); g.fillEllipse ((float) getWidth() / 2 - 2.5f, 23, 5, 5);
         // zoom label
         g.setColour (P.text); g.setFont (monoFont (11, true));
-        g.drawText (String (ctx.model.windowSec, 2) + " s", zoomOut.getRight(), 52, zoomIn.getX() - zoomOut.getRight(), 26, Justification::centred);
+        g.drawText (ctx.model.windowSec >= 3 ? String ((int) ctx.model.windowSec) + " s" : String (ctx.model.windowSec, 2) + " s", zoomOut.getRight(), 52, zoomIn.getX() - zoomOut.getRight(), 26, Justification::centred);
         // screen frame
         g.setColour (P.screen); g.fillRoundedRectangle (screenR.toFloat().expanded (1), 6);
         g.setColour (P.screen); g.fillRect (screenR.getX(), screenR.getY() + (stripOpen ? 306 : 402), screenR.getWidth(), 22);
@@ -274,6 +274,9 @@ public:
             addRow ("METERING", met, [vt] { return (int) vt->getProperty ("meter", 0); }, [vt, own] (int i) { vt->setProperty ("meter", i, nullptr); own->applyTheme(); }, true);
             addRow ("CUT METER SCALE", { "1 DB", "2 DB", "3 DB", "6 DB" }, [cx] { const int s = cx->step; return s == 1 ? 0 : s == 2 ? 1 : s == 3 ? 2 : 3; },
                     [cx, vt] (int i) { const int st[] = { 1, 2, 3, 6 }; cx->step = st[i]; vt->setProperty ("step", cx->step, nullptr); }, false);
+            addRow (CharPointer_UTF8 ("LVL / CURVE FLOOR \xc2\xb7 SCROLL THE dB SCALE TOO"), { String (CharPointer_UTF8 ("\xe2\x88\x92" "24")), String (CharPointer_UTF8 ("\xe2\x88\x92" "36")), String (CharPointer_UTF8 ("\xe2\x88\x92" "48")), String (CharPointer_UTF8 ("\xe2\x88\x92" "60")), String (CharPointer_UTF8 ("\xe2\x88\x92" "72")), String (CharPointer_UTF8 ("\xe2\x88\x92" "96")) },
+                    [cx] { const float f[] = { -24, -36, -48, -60, -72, -96 }; for (int i = 0; i < 6; ++i) if (std::abs (f[i] - cx->floorDb) < 0.5f) return i; return -1; },
+                    [cx] (int i) { const float f[] = { -24, -36, -48, -60, -72, -96 }; cx->floorDb = f[i]; }, true);
             addRow ("CUT LABELS ON WAVEFORM", { "SHOW", "HIDE" }, [cx] { return cx->labels ? 0 : 1; }, [cx, vt] (int i) { cx->labels = i == 0; vt->setProperty ("labels", cx->labels, nullptr); }, false);
             addRow ("BAND OVERLAYS (MULTIBAND)", { "SHOW", "HIDE" }, [cx] { return cx->overlays ? 0 : 1; }, [cx, vt] (int i) { cx->overlays = i == 0; vt->setProperty ("overlays", cx->overlays, nullptr); }, false);
         }
@@ -334,6 +337,7 @@ public:
 
     void tick()
     {
+        if ((float) (double) ed.proc.view.getProperty ("floor", -36.0) != ctx.floorDb) ed.proc.view.setProperty ("floor", ctx.floorDb, nullptr);
         if (copyFlash > 0) --copyFlash;
         updateTabs();
         undoBtn.enabledFlag = ed.proc.undo.canUndo(); redoBtn.enabledFlag = ed.proc.undo.canRedo();
@@ -367,7 +371,7 @@ SmplClipEditor::SmplClipEditor (SmplClipProcessor& p)
     addMouseListener (this, true);
     applyScale();
     applyOpenGL();
-    startTimerHz (30);
+    startTimerHz (60);
 }
 
 SmplClipEditor::~SmplClipEditor()

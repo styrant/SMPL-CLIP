@@ -6,7 +6,7 @@
 // Editor-side history of analysis bins plus derived data for the views.
 struct GuiModel
 {
-    static constexpr int H = 8192;                 // bins of history (~11 s at 48 kHz)
+    static constexpr int H = 32768;                // bins of history (~43 s at 48 kHz, ~21 s at 96 kHz)
     std::vector<Bin> hist = std::vector<Bin> (H);
     std::vector<Bin> frozen;                       // snapshot shown while frozen
     int64_t head = 0;                              // total bins received
