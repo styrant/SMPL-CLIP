@@ -130,7 +130,7 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 .var p.d{max-width:68ch}
 .pros{display:flex; flex-wrap:wrap; gap:6px 20px; font-size:13px; color:var(--muted)}
 .pros b{color:var(--fg); font-weight:600}
-.side{display:grid; grid-template-columns:minmax(0,1fr) 96px}
+.side{display:grid; grid-template-columns:minmax(0,1fr) 150px}
 .side .meterwrap{border-left:1px solid #182029}
 @media (max-width:640px){ .b-grid{grid-template-columns:minmax(0,1fr)} }
 </style>
@@ -156,14 +156,6 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
     </div>
     </div>
   <div class="screen">
-    <div class="readouts">
-      <div class="ro"><span class="l">Peak cut · 1 s</span><span class="v sh" id="r-peak">—</span></div>
-      <div class="ro"><span class="l">Ceiling</span><span class="v ce" id="r-ceil">—</span></div>
-      <div class="ro mbro off"><span class="l">Low cut</span><span class="v sh" id="r-b0">—</span></div>
-      <div class="ro mbro off" data-b="mid"><span class="l">Mid cut</span><span class="v sh" id="r-b1">—</span></div>
-      <div class="ro mbro off"><span class="l">High cut</span><span class="v sh" id="r-b2">—</span></div>
-      <div class="ro mbro off"><span class="l">Final stage</span><span class="v sh" id="r-b3">—</span></div>
-    </div>
     <div class="side"><div class="panes"><div id="pane-top"><canvas id="a2" aria-label="Level view: dB envelope"></canvas></div>
     <div id="pane-tb" hidden><canvas id="a1" aria-label="Wave view: linear waveform"></canvas></div>
     <div id="pane-curve" hidden><canvas id="b1" aria-label="Curve view"></canvas></div></div><div class="meterwrap"><canvas id="a2m" aria-label="Cut meter"></canvas></div></div>
@@ -445,13 +437,21 @@ function drawB3(p){const {g,w,h}=fit($('b3'),w=>Math.max(280,Math.min(340,w*.42)
   const lx=o.padL;[0,3,6,9,12].forEach((d,i)=>{const x=lx+i*34;g.fillStyle=d?heat(d):'#151c25';g.fillRect(x,y+sh+4,10,6);txt(g,d?'−'+d+(d===12?'+':''):'0',x+13,y+sh+7,'left','middle',C.label,8);});
 }
 const $=id=>document.getElementById(id);
-function drawMeter(p,now){  const ah=document.querySelector('.panes > div:not([hidden]) canvas').getBoundingClientRect().height||300;const m=fit($('a2m'),()=>ah);let mi=0,mo=0;for(let j=0;j<SR*0.03;j+=2){const i=mod(Math.floor(p)-j,LEN);mi=Math.max(mi,Math.abs(inp[i]));mo=Math.max(mo,Math.abs(out[i]));}const live=mi>1e-4?Math.min(48,Math.max(0,lin2db(mi)-lin2db(mo))):0;
-  a2live=Math.max(live,a2live-0.6);if(a2live>=a2hold||now-a2holdT>2000){a2hold=a2live;a2holdT=now;}
-  const mg=m.g,mt=30,mb=m.h-34,MX=18,MY=d=>mt+Math.min(d,MX)/MX*(mb-mt),bx=m.w/2-10;
-  txt(mg,'CUT',m.w/2,14,'center','middle',C.label,9);mg.fillStyle='#151c25';mg.fillRect(bx,mt,20,mb-mt);
-  for(let d=0;d<=MX;d+=3){txt(mg,d?'−'+d:'0',bx-5,MY(d),'right','middle',C.label,9);mg.fillStyle=C.grid;mg.fillRect(bx,Math.round(MY(d)),20,1);}
-  mg.fillStyle=C.shave;mg.fillRect(bx,mt,20,MY(a2live)-mt);mg.fillStyle=C.text;mg.fillRect(bx-2,Math.round(MY(a2hold)),24,2);
-  txt(mg,fmtDb(-a2hold),m.w/2,m.h-18,'center','middle',C.shave,13);txt(mg,'HOLD dB',m.w/2,m.h-5,'center','middle',C.label,8);
+const MH={};
+function drawMeter(p,now){const ah=document.querySelector('.panes > div:not([hidden]) canvas').getBoundingClientRect().height||300;const m=fit($('a2m'),()=>ah),mg=m.g;
+  let mi=0,mo=0;for(let j=0;j<SR*0.03;j+=2){const i=mod(Math.floor(p)-j,LEN);mi=Math.max(mi,Math.abs(inp[i]));mo=Math.max(mo,Math.abs(out[i]));}
+  const meters=[];
+  if(S.mb){const nb=Math.ceil(SR*0.03/BIN),pb0=Math.floor(p/BIN),idx=S.bands===3?[0,1,2]:[0,2],nm=S.bands===3?['LOW','MID','HIGH']:['LOW','HIGH'];
+    idx.forEach((j,q)=>{let v=0;for(let i=0;i<nb;i++)v=Math.max(v,bandSh[j][mod(pb0-i,NB)]);meters.push({id:'b'+j,label:nm[q][0],v,band:true});});}
+  meters.push({id:'all',label:S.mb?'ALL':'CUT',v:mi>1e-4?Math.min(48,Math.max(0,lin2db(mi)-lin2db(mo))):0});
+  const mt=30,mb=m.h-34,MX=18,MY=d=>mt+Math.min(d,MX)/MX*(mb-mt),scaleW=24,n=meters.length,gap=6,avail=m.w-scaleW-12,bw=Math.min(22,(avail-gap*(n-1))/n),tot=n*bw+(n-1)*gap,x0=scaleW+(avail-tot)/2+4;
+  for(let d=0;d<=MX;d+=3){txt(mg,d?'−'+d:'0',scaleW-2,MY(d),'right','middle',C.label,9);}
+  meters.forEach((M,q)=>{const h=MH[M.id]||(MH[M.id]={live:0,hold:0,t:0});h.live=Math.max(M.v,h.live-0.6);if(h.live>=h.hold||now-h.t>2000){h.hold=h.live;h.t=now;}
+    const x=x0+q*(bw+gap);txt(mg,M.label,x+bw/2,14,'center','middle',M.band?C.label:C.text,9);
+    mg.fillStyle='#151c25';mg.fillRect(x,mt,bw,mb-mt);for(let d=0;d<=MX;d+=3){mg.fillStyle=C.grid;mg.fillRect(x,Math.round(MY(d)),bw,1);}
+    mg.fillStyle=M.band?'rgba(255,79,139,.6)':C.shave;mg.fillRect(x,mt,bw,MY(h.live)-mt);mg.fillStyle=C.text;mg.fillRect(x-1,Math.round(MY(h.hold)),bw+2,2);
+    txt(mg,(h.hold<0.05?'0.0':fmtDb(-h.hold)).replace('−',''),x+bw/2,m.h-18,'center','middle',M.band?C.text:C.shave,n>2?10:12);});
+  txt(mg,'HOLD −dB',m.w/2,m.h-5,'center','middle',C.label,8);
 }
 const GEO={};
 function makeDraggable(id,key){const cv=$(id);let mode=null;
@@ -473,7 +473,7 @@ function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;
   if(playing)posSec=mod(ac.currentTime-t0+off,2);else if(!reduce.matches)posSec=mod(posSec+dt,2);
   const p=posSec*SR,cur=currentHitIndex(p);
   if(view==='top')drawA2(p,now);else if(view==='tb')drawA1(p);else drawB1(p);drawMeter(p,now);
-  if(now-lastT>120){lastT=now;let pk=0;hits.forEach(x=>{if(mod(p-x.pidx,LEN)<SR)pk=Math.max(pk,x.shave);});
+  if($('r-peak')&&now-lastT>120){lastT=now;let pk=0;hits.forEach(x=>{if(mod(p-x.pidx,LEN)<SR)pk=Math.max(pk,x.shave);});
     $('r-peak').innerHTML=fmtDb(-pk)+'<small>dB</small>';$('r-ceil').innerHTML=fmtDb(S.ceiling)+'<small>dBFS</small>';
     if(S.mb){const nb=Math.ceil(SR/BIN),pb0=Math.floor(p/BIN);for(let j=0;j<4;j++){let m=0;for(let i=0;i<nb;i++)m=Math.max(m,bandSh[j][mod(pb0-i,NB)]);$('r-b'+j).innerHTML=fmtDb(-m)+'<small>dB</small>';}}}requestAnimationFrame(frame);}
 process();syncUI();requestAnimationFrame(frame);
