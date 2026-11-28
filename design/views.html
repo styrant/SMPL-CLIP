@@ -111,6 +111,10 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 <style>
 .vgrid{display:grid; gap:40px}
 [hidden]{display:none!important}
+.mbx,.mbro{transition:opacity .18s ease}
+.mbx.off,.mbro.off{opacity:0; visibility:hidden; pointer-events:none}
+.mbro.na{opacity:.3}
+@media (prefers-reduced-motion: reduce){.mbx,.mbro{transition:none}}
 .var{display:grid; gap:12px}
 .var h3{font-size:22px}
 .var .vt{font:500 12px var(--f-mono); color:var(--accent); letter-spacing:.12em; text-transform:uppercase}
@@ -146,10 +150,10 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
     <div class="readouts">
       <div class="ro"><span class="l">Peak cut · 1 s</span><span class="v sh" id="r-peak">—</span></div>
       <div class="ro"><span class="l">Ceiling</span><span class="v ce" id="r-ceil">—</span></div>
-      <div class="ro mbro" hidden><span class="l">Low cut</span><span class="v sh" id="r-b0">—</span></div>
-      <div class="ro mbro" data-b="mid" hidden><span class="l">Mid cut</span><span class="v sh" id="r-b1">—</span></div>
-      <div class="ro mbro" hidden><span class="l">High cut</span><span class="v sh" id="r-b2">—</span></div>
-      <div class="ro mbro" hidden><span class="l">Final stage</span><span class="v sh" id="r-b3">—</span></div>
+      <div class="ro mbro off"><span class="l">Low cut</span><span class="v sh" id="r-b0">—</span></div>
+      <div class="ro mbro off" data-b="mid"><span class="l">Mid cut</span><span class="v sh" id="r-b1">—</span></div>
+      <div class="ro mbro off"><span class="l">High cut</span><span class="v sh" id="r-b2">—</span></div>
+      <div class="ro mbro off"><span class="l">Final stage</span><span class="v sh" id="r-b3">—</span></div>
     </div>
     <div class="side"><div class="panes"><div id="pane-top"><canvas id="a2" aria-label="Top view: dB envelope"></canvas></div>
     <div id="pane-tb" hidden><canvas id="a1" aria-label="Top and bottom view: linear waveform"></canvas></div>
@@ -256,7 +260,7 @@ function buildControls(prefix){
     <svg viewBox="0 0 64 64" width="58" height="58" aria-hidden="true"><path class="k-track" d="${arc(A0,A0+SPAN,26)}"/><path class="k-arc" stroke="${PARAMS[k].color}"/><circle class="k-cap" cx="32" cy="32" r="18"/><line class="k-ptr" x1="32" y1="16" x2="32" y2="24"/></svg>
     <span class="k-label">${PARAMS[k].label}</span><span class="k-val"></span></div>`).join('')+
     `<div class="ctl-group"><span class="ctl-label">CHARACTER</span><div class="seg" role="group" aria-label="Clip character"><button type="button" id="${prefix}-hard">HARD</button><button type="button" id="${prefix}-soft">SOFT</button></div></div>
-     <div class="ctl-group"><span class="ctl-label" id="${prefix}-mblabel">MULTIBAND</span><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="delta" id="${prefix}-mb" aria-pressed="false">MULTIBAND</button><span class="mbx" style="display:flex;gap:6px" hidden><div class="seg" role="group" aria-label="Number of bands"><button type="button" id="${prefix}-n2">2 BAND</button><button type="button" id="${prefix}-n3">3 BAND</button></div><div class="seg" role="group" aria-label="Crossover slope"><button type="button" id="${prefix}-s6">6 dB</button><button type="button" id="${prefix}-s12">12</button><button type="button" id="${prefix}-s24">24</button></div></span></div></div>
+     <div class="ctl-group"><span class="ctl-label" id="${prefix}-mblabel">MULTIBAND</span><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="delta" id="${prefix}-mb" aria-pressed="false">MULTIBAND</button><span class="mbx off" style="display:flex;gap:6px"><div class="seg" role="group" aria-label="Number of bands"><button type="button" id="${prefix}-n2">2 BAND</button><button type="button" id="${prefix}-n3">3 BAND</button></div><div class="seg" role="group" aria-label="Crossover slope"><button type="button" id="${prefix}-s6">6 dB</button><button type="button" id="${prefix}-s12">12</button><button type="button" id="${prefix}-s24">24</button></div></span></div></div>
      <div class="ctl-group"><span class="ctl-label">MONITOR</span><button type="button" class="delta" id="${prefix}-delta" aria-pressed="false">Δ DELTA</button></div>`;
   Object.keys(PARAMS).forEach(k=>{const el=document.getElementById(`${prefix}-k-${k}`),P=PARAMS[k];knobs.push({el,k});
     let sy=0,sv=0;
@@ -281,12 +285,12 @@ function syncUI(){
     el.setAttribute('aria-valuenow',S[k].toFixed(2));el.setAttribute('aria-valuetext',off?'not used in hard mode':txt);});
   segs.forEach(({h,s})=>{h.setAttribute('aria-pressed',S.mode==='hard');s.setAttribute('aria-pressed',S.mode==='soft');});
   deltas.forEach(d=>d.setAttribute('aria-pressed',S.delta));
-  document.querySelectorAll('[id$="-mb"]').forEach(b=>{b.setAttribute('aria-pressed',S.mb);b.textContent=S.mb?'MULTIBAND ON':'MULTIBAND';});
-  document.querySelectorAll('.mbx').forEach(e=>e.hidden=!S.mb);
+  document.querySelectorAll('[id$="-mb"]').forEach(b=>{b.setAttribute('aria-pressed',S.mb);b.textContent='MULTIBAND';});
+  document.querySelectorAll('.mbx').forEach(e=>{e.classList.toggle('off',!S.mb);e.querySelectorAll('button').forEach(b=>b.tabIndex=S.mb?0:-1);e.setAttribute('aria-hidden',!S.mb);});
   document.querySelectorAll('[id$="-mblabel"]').forEach(e=>e.style.visibility=S.mb?'visible':'hidden');document.querySelectorAll('[id$="-mblabel"]').forEach(e=>e.textContent=S.mb?(S.bands===3?`MULTIBAND · ${XO[0]} Hz / ${XO[1]/1000} kHz`:`MULTIBAND · ${XO[0]} Hz`):'MULTIBAND');
   [6,12,24].forEach(v=>document.querySelectorAll('[id$="-s'+v+'"]').forEach(b=>b.setAttribute('aria-pressed',S.slope===v)));
   [2,3].forEach(v=>document.querySelectorAll('[id$="-n'+v+'"]').forEach(b=>b.setAttribute('aria-pressed',S.bands===v)));
-  document.querySelectorAll('.mbro').forEach(e=>e.hidden=!S.mb||(e.dataset.b==='mid'&&S.bands===2));
+  document.querySelectorAll('.mbro').forEach(e=>{e.classList.toggle('off',!S.mb);e.classList.toggle('na',S.mb&&e.dataset.b==='mid'&&S.bands===2);});
 }
 ['m'].forEach(buildControls);
 
