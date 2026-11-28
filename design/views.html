@@ -160,6 +160,7 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 .viewpanel{position:absolute; z-index:4; top:50px; left:12px; width:min(460px,calc(100% - 24px)); background:var(--p-face); border:1px solid var(--p-label); border-radius:8px; padding:14px; display:grid; gap:12px; box-shadow:0 16px 40px -12px rgba(0,0,0,.6)}
 .vp-row{display:grid; gap:6px}
 .vp-row .seg{flex-wrap:wrap}
+.vp-note{font:400 11px var(--f-mono); color:var(--p-label)}
 .plug.lightgui .k-track{stroke:#9aa3af} .plug.lightgui .k-cap{fill:#eef0f3; stroke:#aab2bd} .plug.lightgui .k-ptr{stroke:#141a22}
 .plug.lightgui .seg{background:#2b323d} .plug.lightgui .seg button{color:#c6ccd5} .plug.lightgui .seg button[aria-pressed="true"]{background:#4a5464; color:#ffffff}
 .plug.lightgui .delta{border-color:#9aa3af}
@@ -180,7 +181,7 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 </style>
 <div class="plug">
   <div class="plug-head">
-    <span class="hdr-left"><button type="button" class="gear" id="view-btn" aria-expanded="false" aria-controls="view-panel">VIEW ▾</button><span class="hdr-info" id="hdr-info">LATENCY 0 ms · OS 1×</span></span>
+    <span class="hdr-left"><button type="button" class="gear" id="view-btn" aria-expanded="false" aria-controls="view-panel">SETTINGS ▾</button><span class="hdr-info" id="hdr-info">LATENCY 0 ms · OS 1×</span></span>
     <span class="logo">SMPL<b>·</b>CLIP</span>
     <div class="seg viewsw" role="group" aria-label="Display view">
       <button type="button" id="v-top" aria-pressed="true">LVL</button>
@@ -189,6 +190,7 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
     </div>
   </div>
   <div class="viewpanel" id="view-panel" hidden>
+    <div class="vp-row"><span class="ctl-label">OVERSAMPLING · LINEAR-PHASE HALFBAND</span><div class="seg" id="vp-os"></div><span class="vp-note" id="vp-osnote"></span></div>
     <div class="vp-row"><span class="ctl-label">INTERFACE</span><div class="seg" id="vp-gui"></div></div>
     <div class="vp-row"><span class="ctl-label">METERING</span><div class="seg" id="vp-meter"></div></div>
     <div class="vp-row"><span class="ctl-label">CUT METER SCALE</span><div class="seg" id="vp-step"></div></div>
@@ -266,7 +268,7 @@ function applyView(){const plug=document.querySelector('.plug'),G=GUI_THEMES[SET
   plug.classList.toggle('lightgui',SET.gui==='light');
   try{localStorage.setItem('smplclip-view',JSON.stringify(SET));}catch(e){}}
 /* ---------------- state ---------------- */
-const S={drive:6,ceiling:-6,knee:0.5,output:0,delta:false,bypass:false,mb:false,slope:6,bands:3,edit:'master',
+const S={drive:6,ceiling:-6,knee:0.5,output:0,delta:false,bypass:false,mb:false,slope:6,bands:3,edit:'master',os:8,
   band:[0,1,2].map(()=>({drive:0,ceiling:-6,knee:0.5}))};
 const XO=[150,2500];
 const BAND_COL=['#8fa8ff','#7ee0a3','#e3a6ff'],BAND_NAMES=['LOW','MID','HIGH'],BAND_DASH=[[10,4],[2,3],[6,3,2,3]];
@@ -284,37 +286,65 @@ const tk=k=>k==='output'?S:tgt();
 const activeBands=()=>S.bands===3?[0,1,2]:[0,2];
 function clipS(x,c,k){const a=Math.abs(x),w=k*c,s=c-w; if(a<=s)return x; const y=w<=1e-9?c:s+w*Math.tanh((a-s)/w); return x<0?-y:y;}
 
+/*OS-BEGIN*/
+/* Oversampling: cascaded 2x halfband FIR stages, linear phase, Kaiser-windowed.
+   Each stage passes 0-20 kHz and rejects the image band starting at (rate - 20 kHz).
+   Buffers are treated as periodic (the test loop repeats), and filters are applied
+   zero-phase so the processed signal stays time-aligned with the dry signal.
+   A real-time plugin has the same filters but reports their delay as latency. */
+function besselI0(x){let s=1,t=1;for(let k=1;k<60;k++){t*=(x/(2*k))*(x/(2*k));s+=t;if(t<1e-14*s)break;}return s;}
+function designHalfband(rate,atten){/* rate = input rate of this stage; output rate = 2*rate */
+  const pass=Math.min(20000,rate*0.45),hi=2*rate,dF=(rate-2*pass)/hi,beta=0.1102*(atten-8.7);
+  let N=Math.ceil((atten-7.95)/(2.285*2*Math.PI*dF))+1;while(((N-1)/2)%2!==1)N++;
+  const c=(N-1)/2,i0b=besselI0(beta),h=new Float64Array(N);let sum=0;
+  for(let n=0;n<N;n++){const m=n-c,sinc=m===0?0.5:Math.sin(Math.PI*m/2)/(Math.PI*m),r=m/c;h[n]=sinc*besselI0(beta*Math.sqrt(Math.max(0,1-r*r)))/i0b;sum+=h[n];}
+  const off=[],co=[];for(let n=0;n<N;n++){const v=h[n]/sum;if(Math.abs(v)>1e-15){off.push(n-c);co.push(v);}}
+  return {N,rate,off:Int32Array.from(off),co:Float64Array.from(co)};}
+const OS_CACHE={};
+function osStages(L,base,atten){const key=L+'/'+base+'/'+atten;if(OS_CACHE[key])return OS_CACHE[key];const st=[];for(let r=base;r<base*L;r*=2)st.push(designHalfband(r,atten||100));return OS_CACHE[key]=st;}
+function upStage(x,hb){const M=x.length,M2=2*M,y=new Float32Array(M2),off=hb.off,co=hb.co,T=off.length;
+  for(let n=0;n<M2;n++){let s=0;for(let t=0;t<T;t++){const m=n-off[t];if(m&1)continue;let i=m>>1;i%=M;if(i<0)i+=M;s+=co[t]*x[i];}y[n]=2*s;}return y;}
+function downStage(x,hb){const M2=x.length,M=M2>>1,y=new Float32Array(M),off=hb.off,co=hb.co,T=off.length;
+  for(let i=0;i<M;i++){let s=0;const n=2*i;for(let t=0;t<T;t++){let m=(n-off[t])%M2;if(m<0)m+=M2;s+=co[t]*x[m];}y[i]=s;}return y;}
+function upsample(x,st){for(const hb of st)x=upStage(x,hb);return x;}
+function downsample(x,st){for(let q=st.length-1;q>=0;q--)x=downStage(x,st[q]);return x;}
+function osLatencyMs(st){let s=0;for(const hb of st)s+=2*((hb.N-1)/2)/(2*hb.rate);return s*1000;}
+/*OS-END*/
 /* ---------------- crossovers ---------------- */
-function onePole(f){const a=Math.exp(-2*Math.PI*f/SR);let y=0;return x=>(y=(1-a)*x+a*y);}
-function biq(type,f,Q){const w=2*Math.PI*f/SR,cs=Math.cos(w),al=Math.sin(w)/(2*Q),a0=1+al;let b0,b1;
+function onePole(f,fs=SR){const a=Math.exp(-2*Math.PI*f/fs);let y=0;return x=>(y=(1-a)*x+a*y);}
+function biq(type,f,Q,fs=SR){const w=2*Math.PI*f/fs,cs=Math.cos(w),al=Math.sin(w)/(2*Q),a0=1+al;let b0,b1;
   if(type==='lp'){b0=(1-cs)/2;b1=1-cs;}else{b0=(1+cs)/2;b1=-(1+cs);}
   const B0=b0/a0,B1=b1/a0,B2=b0/a0,A1=-2*cs/a0,A2=(1-al)/a0;let z1=0,z2=0;
   return x=>{const y=B0*x+z1;z1=B1*x-A1*y+z2;z2=B2*x-A2*y;return y;};}
-function xover(f,slope){
-  if(slope===6){const lp=onePole(f);return x=>{const l=lp(x);return[l,x-l];};}
-  if(slope===12){const lp=biq('lp',f,.5),hp=biq('hp',f,.5);return x=>[lp(x),-hp(x)];}
-  const l1=biq('lp',f,Math.SQRT1_2),l2=biq('lp',f,Math.SQRT1_2),h1=biq('hp',f,Math.SQRT1_2),h2=biq('hp',f,Math.SQRT1_2);
+function xover(f,slope,fs=SR){
+  if(slope===6){const lp=onePole(f,fs);return x=>{const l=lp(x);return[l,x-l];};}
+  if(slope===12){const lp=biq('lp',f,.5,fs),hp=biq('hp',f,.5,fs);return x=>[lp(x),-hp(x)];}
+  const l1=biq('lp',f,Math.SQRT1_2,fs),l2=biq('lp',f,Math.SQRT1_2,fs),h1=biq('hp',f,Math.SQRT1_2,fs),h2=biq('hp',f,Math.SQRT1_2,fs);
   return x=>[l2(l1(x)),h2(h1(x))];}
 
 /* ---------------- processing ---------------- */
 const inp=new Float32Array(LEN), out=new Float32Array(LEN);
 const bIn=new Float32Array(NB), bOut=new Float32Array(NB), bInMn=new Float32Array(NB), bOutMn=new Float32Array(NB), bClip=new Uint16Array(NB), bSh=new Float32Array(NB);
 const bandSh=[0,1,2,3].map(()=>new Float32Array(NB)), bandIn=[0,1,2].map(()=>new Float32Array(NB)), bandOut=[0,1,2].map(()=>new Float32Array(NB));
-const E={peakIn:1,peakDelta:0,c:0.5,s:0.25,bypassGain:1};
+const E={peakIn:1,peakDelta:0,c:0.5,s:0.25,bypassGain:1,latency:0};
 const HW=(SR*0.04)|0;
 function process(){
   const g=db2lin(S.drive), c=db2lin(S.ceiling), k=kneeK();
   E.c=c; E.s=c-k*c; bIn.fill(0);bOut.fill(0);bInMn.fill(0);bOutMn.fill(0);bClip.fill(0);
   bandSh.forEach(a=>a.fill(0)); bandIn.forEach(a=>a.fill(0)); bandOut.forEach(a=>a.fill(0));
+  const L=S.os,st=L>1?osStages(L,SR):[],R=SR*L,LB=L*BIN;E.latency=L>1?osLatencyMs(st):0;
+  let xu=new Float32Array(LEN);for(let i=0;i<LEN;i++)xu[i]=dry[i]*g;if(L>1)xu=upsample(xu,st);const M=xu.length;
   let mb=null;
-  if(S.mb){mb=new Float32Array(LEN);const three=S.bands===3,x1=xover(XO[0],S.slope),x2=three?xover(XO[1],S.slope):null,ap=(three&&S.slope!==6)?xover(XO[1],S.slope):null;
+  if(!S.mb&&L>1){const yu=new Float32Array(M);for(let i=0;i<M;i++)yu[i]=clipS(xu[i],c,k);mb=downsample(yu,st);}
+  if(S.mb){const mbU=new Float32Array(M);const three=S.bands===3,x1=xover(XO[0],S.slope,R),x2=three?xover(XO[1],S.slope,R):null,ap=(three&&S.slope!==6)?xover(XO[1],S.slope,R):null;
     const bo=[0,1,2,3].map(()=>new Float32Array(NB)),bs=new Float32Array(NB);
     const BP=S.band.map(b=>({g:db2lin(b.drive),c:db2lin(b.ceiling),k:b.knee}));
-    for(let pass=0;pass<2;pass++)for(let i=0;i<LEN;i++){const x=dry[i]*g;let[lo,rest]=x1(x);let mi=0,hi=rest;if(three){[mi,hi]=x2(rest);}if(ap){const q=ap(lo);lo=q[0]+q[1];}
+    for(let pass=0;pass<2;pass++)for(let i=0;i<M;i++){const x=xu[i];let[lo,rest]=x1(x);let mi=0,hi=rest;if(three){[mi,hi]=x2(rest);}if(ap){const q=ap(lo);lo=q[0]+q[1];}
       const v0=lo*BP[0].g,v1=mi*BP[1].g,v2=hi*BP[2].g,lc=clipS(v0,BP[0].c,BP[0].k),mc=clipS(v1,BP[1].c,BP[1].k),hc=clipS(v2,BP[2].c,BP[2].k),sum=lc+mc+hc,y=clipS(sum,c,k);
-      if(pass){mb[i]=y;const b=(i/BIN)|0,v=[v0,v1,v2],o=[lc,mc,hc];
+      if(pass){mbU[i]=y;const b=Math.floor(i/LB),v=[v0,v1,v2],o=[lc,mc,hc];
         for(let j=0;j<3;j++){const a=Math.abs(v[j]),q=Math.abs(o[j]);if(a>bandIn[j][b])bandIn[j][b]=a;if(q>bo[j][b])bo[j][b]=q;}
         const as=Math.abs(sum),ay=Math.abs(y);if(as>bs[b])bs[b]=as;if(ay>bo[3][b])bo[3][b]=ay;}}
+    mb=L>1?downsample(mbU,st):mbU;
     for(let j=0;j<3;j++)bandOut[j].set(bo[j]);
     for(let b=0;b<NB;b++){for(let j=0;j<3;j++)bandSh[j][b]=bandIn[j][b]>1e-6?Math.max(0,lin2db(bandIn[j][b])-lin2db(bo[j][b])):0;
       bandSh[3][b]=bs[b]>1e-6?Math.max(0,lin2db(bs[b])-lin2db(bo[3][b])):0;}}
@@ -350,8 +380,8 @@ function scheduleRebuild(){ if(!playing)return; clearTimeout(rebuildT); rebuildT
 /* ---------------- controls ---------------- */
 const $=id=>document.getElementById(id);
 const knobs=[];
-function set(k,v){S[k]=v;process();syncUI();scheduleRebuild();}
-function setP(k,v){tk(k)[k]=v;process();syncUI();scheduleRebuild();}
+function set(k,v){S[k]=v;syncUI();processSoon();}
+function setP(k,v){tk(k)[k]=v;syncUI();processSoon();}
 function clampP(v,P){return Math.min(P.max,Math.max(P.min,v));}
 const A0=-0.75*Math.PI,SPAN=1.5*Math.PI;
 function arc(a0,a1,r){const p=a=>[32+r*Math.sin(a),32-r*Math.cos(a)];const[x0,y0]=p(a0),[x1,y1]=p(a1);return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${a1-a0>Math.PI?1:0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;}
@@ -379,6 +409,7 @@ $('delta').addEventListener('click',()=>{S.bypass=false;set('delta',!S.delta);})
 $('bypass').addEventListener('click',()=>{S.delta=false;set('bypass',!S.bypass);});
 const fmtHz=f=>f>=1000?(f/1000).toFixed(f>=10000?0:1)+' kHz':Math.round(f)+' Hz';
 function syncUI(){
+  const hi=$('hdr-info');if(hi)hi.textContent=`LATENCY ${(E.latency||0).toFixed(2)} ms · OS ${S.os===1?'OFF':S.os+'×'}`;
   if(S.edit===1&&S.bands===2)S.edit='master';
   knobs.forEach(({el,k})=>{const T=tk(k),P=PARAMS[k],f=(T[k]-P.min)/(P.max-P.min),a=A0+f*SPAN,band=T!==S;
     el.querySelector('.k-arc').setAttribute('d',f>0.002?arc(A0,a,26):'');
@@ -592,7 +623,10 @@ makeDraggable('a2','a2');makeDraggable('a1','a1');makeDraggable('b1','b1');
   const btn=$('view-btn'),pan=$('view-panel');btn.addEventListener('click',()=>{pan.hidden=!pan.hidden;btn.setAttribute('aria-expanded',!pan.hidden);});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!pan.hidden){pan.hidden=true;btn.setAttribute('aria-expanded','false');}});
   document.addEventListener('pointerdown',e=>{if(!pan.hidden&&!pan.contains(e.target)&&e.target!==btn){pan.hidden=true;btn.setAttribute('aria-expanded','false');}});
-  render();})();
+  const osOpts=[1,2,4,8,16],renderOS=()=>{$('vp-os').innerHTML=osOpts.map(v=>`<button type="button" data-v="${v}" aria-pressed="${S.os===v}">${v===1?'OFF':v+'×'}</button>`).join('');
+    $('vp-osnote').textContent=S.os>1?`${osStages(S.os,SR).length} stages · latency ${osLatencyMs(osStages(S.os,SR)).toFixed(2)} ms in a real-time host`:'no oversampling · aliasing is not suppressed';};
+  $('vp-os').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.os=+b.dataset.v;process();syncUI();scheduleRebuild();renderOS();});
+  render();renderOS();})();
 applyView();
 /* ---------------- loop ---------------- */
 const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');let last=performance.now(),view='top';
