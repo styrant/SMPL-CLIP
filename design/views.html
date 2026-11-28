@@ -145,8 +145,6 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
   <div class="screen">
     <div class="readouts">
       <div class="ro"><span class="l">Peak cut · 1 s</span><span class="v sh" id="r-peak">—</span></div>
-      <div class="ro"><span class="l">Last hit</span><span class="v" id="r-last">—</span></div>
-      <div class="ro"><span class="l">Samples clipped</span><span class="v" id="r-pct">—</span></div>
       <div class="ro"><span class="l">Ceiling</span><span class="v ce" id="r-ceil">—</span></div>
     </div>
     <div id="pane-top" class="side"><canvas id="a2" aria-label="Top view: dB envelope"></canvas><div class="meterwrap"><canvas id="a2m" aria-label="Cut meter"></canvas></div></div>
@@ -402,9 +400,7 @@ function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;
   const p=posSec*SR,cur=currentHitIndex(p);
   if(view==='top')drawA2(p,now);else if(view==='tb')drawA1(p);else drawB1(p);
   if(now-lastT>120){lastT=now;let pk=0;hits.forEach(x=>{if(mod(p-x.pidx,LEN)<SR)pk=Math.max(pk,x.shave);});
-    $('r-peak').innerHTML=fmtDb(-pk)+'<small>dB</small>';const lh=hits[cur];$('r-last').innerHTML=lh.type+' <span style="color:'+(lh.shave>.05?C.shave:C.label)+'">'+fmtDb(-lh.shave)+'</span><small>dB</small>';
-    let cs=0;const nb=Math.ceil(WIN*SR/BIN),pb0=Math.floor(p/BIN);for(let i=0;i<nb;i++)cs+=bClip[mod(pb0-i,NB)];
-    $('r-pct').innerHTML=(cs/(nb*BIN)*100).toFixed(1)+'<small>%</small>';$('r-ceil').innerHTML=fmtDb(S.ceiling)+'<small>dBFS</small>';}requestAnimationFrame(frame);}
+    $('r-peak').innerHTML=fmtDb(-pk)+'<small>dB</small>';$('r-ceil').innerHTML=fmtDb(S.ceiling)+'<small>dBFS</small>';}requestAnimationFrame(frame);}
 process();syncUI();requestAnimationFrame(frame);
 })();
 
