@@ -270,7 +270,8 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
   <div class="viewpanel" id="view-panel" hidden>
     <div class="vp-row"><span class="ctl-label">STEREO MODE</span><div class="seg" id="vp-stereo"></div></div>
     <div class="vp-row"><span class="ctl-label">CEILING SAFETY</span><div class="seg" id="vp-safety"></div></div>
-    <div class="vp-row solo"><span class="ctl-label">WINDOW SIZE</span><div class="seg" id="vp-size"></div></div>
+    <div class="vp-row"><span class="ctl-label">WINDOW SIZE</span><div class="seg" id="vp-size"></div></div>
+    <div class="vp-row"><span class="ctl-label">OPENGL RENDERING</span><div class="seg" id="vp-opengl"></div></div>
     <div class="vp-row full"><span class="ctl-label">OVERSAMPLING · LINEAR-PHASE HALFBAND</span><div class="seg" id="vp-os"></div></div>
     <div class="vp-row full"><span class="ctl-label">INTERFACE</span><div class="seg" id="vp-gui"></div></div>
     <div class="vp-row full"><span class="ctl-label">METERING</span><div class="seg" id="vp-meter"></div></div>
@@ -360,7 +361,7 @@ const METER_THEMES={
   mono:{name:'Mono',kept:'#c9d1db',shave:'#ff7a45',ceil:'#ffffff'},
   cvd:{name:'Colorblind',kept:'#56b4e9',shave:'#e69f00',ceil:'#f0e442'},
   ocean:{name:'Ocean',kept:'#4fd1c5',shave:'#ff7b6b',ceil:'#ffd166'}};
-const SET={gui:'graphite',meter:'classic',step:3,labels:true,overlays:true,strip:false,size:'M'};
+const SET={gui:'graphite',meter:'classic',step:3,labels:true,overlays:true,strip:false,size:'M',opengl:false};
 const SIZES={S:760,M:940,L:1140,XL:1340};
 try{Object.assign(SET,JSON.parse(localStorage.getItem('smplclip-view')||'{}'));}catch(e){}
 if(!GUI_THEMES[SET.gui])SET.gui='graphite';if(!METER_THEMES[SET.meter])SET.meter='classic';
@@ -868,7 +869,7 @@ function syncStrip(){const t=$('xs-tog');$('xs').hidden=!SET.strip;t.setAttribut
 $('xs-tog').addEventListener('click',()=>{SET.strip=!SET.strip;syncStrip();applyView();});
 /* ---------------- view panel ---------------- */
 (function(){const opts={gui:Object.entries(GUI_THEMES).map(([k,v])=>[k,v.name]),meter:Object.entries(METER_THEMES).map(([k,v])=>[k,v.name]),
-    step:[[1,'1 dB'],[2,'2 dB'],[3,'3 dB'],[6,'6 dB']],size:[['S','S'],['M','M'],['L','L'],['XL','XL']],labels:[[true,'SHOW'],[false,'HIDE']],overlays:[[true,'SHOW'],[false,'HIDE']]};
+    step:[[1,'1 dB'],[2,'2 dB'],[3,'3 dB'],[6,'6 dB']],size:[['S','S'],['M','M'],['L','L'],['XL','XL']],opengl:[[true,'ON'],[false,'OFF']],labels:[[true,'SHOW'],[false,'HIDE']],overlays:[[true,'SHOW'],[false,'HIDE']]};
   const render=()=>Object.keys(opts).forEach(key=>{$('vp-'+key).innerHTML=opts[key].map(([v,n])=>`<button type="button" data-v="${v}" aria-pressed="${SET[key]===v}">${n.toUpperCase()}</button>`).join('');});
   Object.keys(opts).forEach(key=>$('vp-'+key).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const o=opts[key].find(([v])=>String(v)===b.dataset.v);SET[key]=o[0];applyView();render();syncUI();}));
   const btn=$('view-btn'),pan=$('view-panel');btn.addEventListener('click',()=>{pan.hidden=!pan.hidden;btn.setAttribute('aria-expanded',!pan.hidden);});
