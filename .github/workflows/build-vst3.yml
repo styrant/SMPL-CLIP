@@ -5,9 +5,14 @@ on:
     paths: [ 'plugin/**', '.github/workflows/build-vst3.yml' ]
   workflow_dispatch:
 
+permissions:
+  contents: write   # needed to publish the release
+
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      APP_VERSION: 0.1.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,8 +32,37 @@ jobs:
           echo "Running $T"
           "$T"
 
-      - name: Upload VST3
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          & $iscc "/DAppVersion=$env:APP_VERSION" plugin\installer\SMPL-CLIP.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive -Path plugin\build\SMPLCLIP_artefacts\Release\VST3\SMPL-CLIP.vst3 -DestinationPath "plugin\build\installer\SMPL-CLIP-VST3-$env:APP_VERSION-Windows.zip"
+          Get-ChildItem plugin\build\installer
+
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: SMPL-CLIP-VST3-Windows
-          path: plugin/build/SMPLCLIP_artefacts/Release/VST3/
+          name: SMPL-CLIP-Windows
+          path: plugin/build/installer/
+
+      - name: Publish release (marked Latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.APP_VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: SMPL-CLIP ${{ env.APP_VERSION }}
+          make_latest: true
+          body: |
+            Windows VST3 build of SMPL-CLIP from commit ${{ github.sha }}.
+
+            **Install:** run `SMPL-CLIP-Setup-${{ env.APP_VERSION }}.exe`. It installs to `C:\Program Files\Common Files\VST3\SMPL-CLIP.vst3` (needs administrator rights). Close your DAW first, then rescan plug-ins.
+            **Manual install:** unzip `SMPL-CLIP-VST3-${{ env.APP_VERSION }}-Windows.zip` and copy `SMPL-CLIP.vst3` into `C:\Program Files\Common Files\VST3`.
+            **Uninstall:** Windows Settings > Apps > SMPL-CLIP VST3.
+
+            The installer is not code-signed, so Windows SmartScreen may warn; choose More info > Run anyway.
+          files: |
+            plugin/build/installer/SMPL-CLIP-Setup-${{ env.APP_VERSION }}.exe
+            plugin/build/installer/SMPL-CLIP-VST3-${{ env.APP_VERSION }}-Windows.zip
