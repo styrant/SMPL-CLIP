@@ -42,6 +42,5 @@ Copy it to your VST3 folder:
 - macOS: `~/Library/Audio/Plug-Ins/VST3`
 - Linux: `~/.vst3`
 
-GitHub Actions (`.github/workflows/build-vst3.yml`) builds Windows, macOS (universal) and Linux
-on every push that touches `plugin/`, runs the DSP tests, and uploads each VST3 as an artifact.
-The macOS build is not code-signed or notarized.
+GitHub Actions (`.github/workflows/build-vst3.yml`) builds the Windows VST3
+on every push that touches `plugin/`, runs the DSP tests, and uploads it as an artifact.
