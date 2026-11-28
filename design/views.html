@@ -149,10 +149,20 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 <section class="draft" style="border-top:0;margin-top:0;padding-top:0">
 <style>
 .plug-head{display:grid; grid-template-columns:1fr auto 1fr; align-items:center}
-.plug-head .hdr-info{grid-column:1; grid-row:1; justify-self:start; font:500 10px var(--f-mono); letter-spacing:.12em; color:var(--p-label)}
+.plug-head .hdr-left{grid-column:1; grid-row:1; justify-self:start; display:flex; gap:12px; align-items:center}
+.plug-head .hdr-info{ font:500 10px var(--f-mono); letter-spacing:.12em; color:var(--p-label)}
 .plug-head .logo{grid-column:2; grid-row:1}
 .plug-head .viewsw{grid-column:3; grid-row:1; justify-self:end}
 .xstrip{border-top:1px solid #182029}
+.plug{position:relative}
+.gear{font:500 11px var(--f-mono); letter-spacing:.1em; color:var(--p-label); background:var(--p-bezel); border:1px solid transparent; border-radius:4px; padding:5px 9px; cursor:pointer}
+.gear[aria-expanded="true"]{color:var(--p-text); border-color:var(--p-label)}
+.viewpanel{position:absolute; z-index:4; top:50px; left:12px; width:min(460px,calc(100% - 24px)); background:var(--p-face); border:1px solid var(--p-label); border-radius:8px; padding:14px; display:grid; gap:12px; box-shadow:0 16px 40px -12px rgba(0,0,0,.6)}
+.vp-row{display:grid; gap:6px}
+.vp-row .seg{flex-wrap:wrap}
+.plug.lightgui .k-track{stroke:#9aa3af} .plug.lightgui .k-cap{fill:#eef0f3; stroke:#aab2bd} .plug.lightgui .k-ptr{stroke:#141a22}
+.plug.lightgui .seg{background:#2b323d} .plug.lightgui .seg button{color:#c6ccd5} .plug.lightgui .seg button[aria-pressed="true"]{background:#4a5464; color:#ffffff}
+.plug.lightgui .delta{border-color:#9aa3af}
 .ctl3{display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:16px 24px; align-items:center; padding:8px 20px 18px}
 .kgrp{display:flex; gap:4px; align-items:flex-end}
 .mbstrip{display:grid; gap:8px; justify-items:center}
@@ -170,13 +180,20 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 </style>
 <div class="plug">
   <div class="plug-head">
-    <span class="hdr-info" id="hdr-info">LATENCY 0 ms · OS 1×</span>
+    <span class="hdr-left"><button type="button" class="gear" id="view-btn" aria-expanded="false" aria-controls="view-panel">VIEW ▾</button><span class="hdr-info" id="hdr-info">LATENCY 0 ms · OS 1×</span></span>
     <span class="logo">SMPL<b>·</b>CLIP</span>
     <div class="seg viewsw" role="group" aria-label="Display view">
       <button type="button" id="v-top" aria-pressed="true">LVL</button>
       <button type="button" id="v-tb" aria-pressed="false">WAVE</button>
       <button type="button" id="v-curve" aria-pressed="false">CURVE</button>
     </div>
+  </div>
+  <div class="viewpanel" id="view-panel" hidden>
+    <div class="vp-row"><span class="ctl-label">INTERFACE</span><div class="seg" id="vp-gui"></div></div>
+    <div class="vp-row"><span class="ctl-label">METERING</span><div class="seg" id="vp-meter"></div></div>
+    <div class="vp-row"><span class="ctl-label">CUT METER SCALE</span><div class="seg" id="vp-step"></div></div>
+    <div class="vp-row"><span class="ctl-label">CUT LABELS ON WAVEFORM</span><div class="seg" id="vp-labels"></div></div>
+    <div class="vp-row"><span class="ctl-label">BAND OVERLAYS (MULTIBAND)</span><div class="seg" id="vp-overlays"></div></div>
   </div>
   <div class="screen">
     <div class="side"><div class="panes">
@@ -213,6 +230,7 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 (()=>{
 /* ---------------- engine ---------------- */
 const SR=44100, LEN=SR*2, BIN=64, NB=Math.ceil(LEN/BIN), STEP=LEN/16;
+const rgbaC=(hex,a)=>{const n=parseInt(hex.slice(1),16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`;};
 const C={screen:'#0d1218',grid:'#1b2430',gridHi:'#2a3646',label:'#7f8ca0',text:'#dfe6ef',kept:'#9fe3ff',shave:'#ff4f8b',ceil:'#ffb547'};
 const db2lin=d=>Math.pow(10,d/20), lin2db=x=>20*Math.log10(Math.max(x,1e-9));
 const fmtDb=(v,d=1)=>{const r=Number(v.toFixed(d)); return (r<0?'−':r>0?'+':'')+Math.abs(r).toFixed(d);};
@@ -229,6 +247,24 @@ for(let i=0;i<LEN;i++)dry[i]+=Math.sin(2*Math.PI*55*i/SR)*0.1;
 {let pk=0;for(let i=0;i<LEN;i++)pk=Math.max(pk,Math.abs(dry[i]));const g=0.89/pk;for(let i=0;i<LEN;i++)dry[i]*=g;}
 hits.sort((a,b)=>a.t-b.t);
 
+/* ---------------- view settings ---------------- */
+const GUI_THEMES={
+  graphite:{name:'Graphite','--p-face':'#232a35','--p-bezel':'#151a22','--p-label':'#8693a6','--p-text':'#dfe6ef'},
+  midnight:{name:'Midnight','--p-face':'#141a2b','--p-bezel':'#0a0e19','--p-label':'#7d8bb0','--p-text':'#e2e8f7'},
+  warm:{name:'Walnut','--p-face':'#2e2621','--p-bezel':'#1b1613','--p-label':'#a39280','--p-text':'#f0e6da'},
+  light:{name:'Light','--p-face':'#d7dbe1','--p-bezel':'#aab2bd','--p-label':'#4d5765','--p-text':'#141a22'}};
+const METER_THEMES={
+  classic:{name:'Classic',kept:'#9fe3ff',shave:'#ff4f8b',ceil:'#ffb547'},
+  heat:{name:'Heat',kept:'#8be07a',shave:'#ff5a3c',ceil:'#ffd84a'},
+  mono:{name:'Mono',kept:'#c9d1db',shave:'#ff7a45',ceil:'#ffffff'},
+  cvd:{name:'Colorblind',kept:'#56b4e9',shave:'#e69f00',ceil:'#f0e442'}};
+const SET={gui:'graphite',meter:'classic',step:3,labels:true,overlays:true};
+try{Object.assign(SET,JSON.parse(localStorage.getItem('smplclip-view')||'{}'));}catch(e){}
+function applyView(){const plug=document.querySelector('.plug'),G=GUI_THEMES[SET.gui]||GUI_THEMES.graphite,M=METER_THEMES[SET.meter]||METER_THEMES.classic;
+  Object.keys(G).forEach(k=>{if(k.startsWith('--'))plug.style.setProperty(k,G[k]);});
+  Object.assign(C,{kept:M.kept,shave:M.shave,ceil:M.ceil});plug.style.setProperty('--p-kept',M.kept);plug.style.setProperty('--p-shave',M.shave);plug.style.setProperty('--p-ceil',M.ceil);
+  plug.classList.toggle('lightgui',SET.gui==='light');
+  try{localStorage.setItem('smplclip-view',JSON.stringify(SET));}catch(e){}}
 /* ---------------- state ---------------- */
 const S={drive:6,ceiling:-6,knee:0.5,output:0,delta:false,bypass:false,mb:false,slope:6,bands:3,edit:'master',
   band:[0,1,2].map(()=>({drive:0,ceiling:-6,knee:0.5}))};
@@ -236,10 +272,10 @@ const XO=[150,2500];
 const BAND_COL=['#8fa8ff','#7ee0a3','#e3a6ff'],BAND_NAMES=['LOW','MID','HIGH'],BAND_DASH=[[10,4],[2,3],[6,3,2,3]];
 const BAND_DEF={drive:0,ceiling:-6,knee:0.5};
 const PARAMS={
-  drive:{min:0,max:24,def:6,label:'DRIVE',fmt:v=>fmtDb(v)+' dB',color:C.kept,unit:'dB'},
-  ceiling:{min:-18,max:0,def:-6,label:'CEILING',fmt:v=>fmtDb(v)+' dB',color:C.ceil,unit:'dB'},
-  knee:{min:0,max:1,def:0.5,label:'KNEE',fmt:v=>v<0.005?'HARD':Math.round(v*100)+'%',color:C.kept,unit:'%'},
-  output:{min:-12,max:12,def:0,label:'OUTPUT',fmt:v=>fmtDb(v)+' dB',color:C.text,unit:'dB'}
+  drive:{min:0,max:24,def:6,label:'DRIVE',fmt:v=>fmtDb(v)+' dB',color:'kept',unit:'dB'},
+  ceiling:{min:-18,max:0,def:-6,label:'CEILING',fmt:v=>fmtDb(v)+' dB',color:'ceil',unit:'dB'},
+  knee:{min:0,max:1,def:0.5,label:'KNEE',fmt:v=>v<0.005?'HARD':Math.round(v*100)+'%',color:'kept',unit:'%'},
+  output:{min:-12,max:12,def:0,label:'OUTPUT',fmt:v=>fmtDb(v)+' dB',color:'text',unit:'dB'}
 };
 const isHard=k=>k<0.005;
 const kneeK=()=>S.knee;
@@ -321,7 +357,7 @@ const A0=-0.75*Math.PI,SPAN=1.5*Math.PI;
 function arc(a0,a1,r){const p=a=>[32+r*Math.sin(a),32-r*Math.cos(a)];const[x0,y0]=p(a0),[x1,y1]=p(a1);return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${a1-a0>Math.PI?1:0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;}
 function knob(root,k){const P=PARAMS[k];
   root.insertAdjacentHTML('beforeend',`<div class="knob" id="k-${k}" tabindex="0" role="slider" aria-label="${P.label.toLowerCase()}" aria-valuemin="${P.min}" aria-valuemax="${P.max}">
-    <svg viewBox="0 0 64 64" width="58" height="58" aria-hidden="true"><path class="k-track" d="${arc(A0,A0+SPAN,26)}"/><path class="k-arc" stroke="${P.color}"/><circle class="k-cap" cx="32" cy="32" r="18"/><line class="k-ptr" x1="32" y1="16" x2="32" y2="24"/></svg>
+    <svg viewBox="0 0 64 64" width="58" height="58" aria-hidden="true"><path class="k-track" d="${arc(A0,A0+SPAN,26)}"/><path class="k-arc" stroke="${C[P.color]}"/><circle class="k-cap" cx="32" cy="32" r="18"/><line class="k-ptr" x1="32" y1="16" x2="32" y2="24"/></svg>
     <span class="k-label">${P.label}</span><span class="k-val" title="Click to type a value"></span></div>`);
   const el=$('k-'+k),val=el.querySelector('.k-val');knobs.push({el,k});
   let sy=0,sv=0;
@@ -347,7 +383,7 @@ function syncUI(){
   knobs.forEach(({el,k})=>{const T=tk(k),P=PARAMS[k],f=(T[k]-P.min)/(P.max-P.min),a=A0+f*SPAN,band=T!==S;
     el.querySelector('.k-arc').setAttribute('d',f>0.002?arc(A0,a,26):'');
     el.querySelector('.k-ptr').setAttribute('transform',`rotate(${(a*180/Math.PI).toFixed(1)} 32 32)`);
-    el.querySelector('.k-arc').setAttribute('stroke',band?BAND_COL[S.edit]:P.color);
+    el.querySelector('.k-arc').setAttribute('stroke',band?BAND_COL[S.edit]:C[P.color]);
     el.querySelector('.k-label').textContent=(band?BAND_NAMES[S.edit]+' ':'')+P.label;
     const v=el.querySelector('.k-val');if(v)v.textContent=P.fmt(T[k]);
     el.setAttribute('aria-valuenow',T[k].toFixed(2));el.setAttribute('aria-valuetext',P.fmt(T[k]));});
@@ -379,7 +415,7 @@ function stackTags(g,xr,items,yMin,yMax){items.sort((a,b)=>a.y-b.y);
   items.forEach(t=>tag(g,xr,t.y,t.text,t.bg,t.fg,'right'));}
 /* total cut tag plus per-band chips underneath */
 function cutFlag(g,x,y,hh,unit){tag(g,x,y,fmtDb(-hh.shave)+(unit||''),C.shave,SH,'center');
-  if(!S.mb)return;const items=activeBands().filter(j=>hh.bc[j]>=0.3).map(j=>({t:BAND_NAMES[j][0]+fmtDb(-hh.bc[j]).replace('−',''),c:BAND_COL[j]}));
+  if(!S.mb||!SET.overlays)return;const items=activeBands().filter(j=>hh.bc[j]>=0.3).map(j=>({t:BAND_NAMES[j][0]+fmtDb(-hh.bc[j]).replace('−',''),c:BAND_COL[j]}));
   if(!items.length)return;g.font=`500 9px ${MONO}`;const ws=items.map(i=>g.measureText(i.t).width+8),tot=ws.reduce((a,b)=>a+b,0)+(items.length-1)*3;let cx=x-tot/2;
   items.forEach((it,q)=>{g.fillStyle=it.c;g.beginPath();g.roundRect?g.roundRect(cx,y+10,ws[q],13,2):g.rect(cx,y+10,ws[q],13);g.fill();g.fillStyle=INK;g.textAlign='left';g.textBaseline='middle';g.fillText(it.t,cx+4,y+17);cx+=ws[q]+3;});}
 const WIN=1.25;
@@ -396,7 +432,7 @@ function bandLines(g,key,x0,x1,yOf,mirror,taken){const tags=[];GEO[key].bands=[]
     (mirror?[1,-1]:[1]).forEach(sg=>{const y=yOf(db,sg)+(sg>0?off:-off);g.save();g.globalAlpha=sel?1:.8;hline(g,x0,x1,y,BAND_COL[j],BAND_DASH[j],sel?2:1.2);g.restore();GEO[key].bands.push({j,y});});
     tags.push({y:y0+off-10,text:BAND_NAMES[j][0]+' '+fmtDb(db),bg:BAND_COL[j],fg:INK});});
   return tags;}
-function bandEnvelopes(g,r,n,x0,yOf,mirror){if(!S.mb)return;activeBands().forEach(j=>{g.save();g.strokeStyle=BAND_COL[j];g.globalAlpha=S.edit===j?1:.75;g.lineWidth=S.edit===j?1.6:1.1;
+function bandEnvelopes(g,r,n,x0,yOf,mirror){if(!S.mb||!SET.overlays)return;activeBands().forEach(j=>{g.save();g.strokeStyle=BAND_COL[j];g.globalAlpha=S.edit===j?1:.75;g.lineWidth=S.edit===j?1.6:1.1;
   (mirror?[1,-1]:[1]).forEach(sg=>{g.beginPath();let st=false,env=0;for(let x=0;x<n;x++){env=Math.max(r.bm[j][x],env*0.9);const v=env;if(v<1e-4){st=false;continue;}const y=yOf(v,sg);if(!st){g.moveTo(x0+x,y);st=true;}else g.lineTo(x0+x,y);}g.stroke();});g.restore();});}
 const GEO={a1:{},a2:{},b1:{}},VM={a1:1};
 const focusBand=()=>(S.mb&&S.edit!=='master')?S.edit:null;
@@ -409,7 +445,7 @@ function drawFocus(g,key,r,n,padL,w,padR,yOf,mirror,p,ph,pt,bot){const j=focusBa
   const ys=mirror?[yOf(db2lin(db),1),yOf(db2lin(db),-1)]:[yOf(db2lin(db),1)];
   ys.forEach(y=>hline(g,padL,w-padR,y,col,BAND_DASH[j],2));
   GEO[key].ceilY=[];GEO[key].bands=ys.map(y=>({j,y}));
-  hitsInWindow(p,WIN,(hh,age)=>{const c=hh.bc[j];if(c<.15)return;const x=ph-age/(r.bpp*BIN);if(x<padL+30||x>w-120)return;
+  if(SET.labels)hitsInWindow(p,WIN,(hh,age)=>{const c=hh.bc[j];if(c<.15)return;const x=ph-age/(r.bpp*BIN);if(x<padL+30||x>w-120)return;
     let pk=0;const xi=Math.round(x-padL);for(let q=Math.max(0,xi-6);q<Math.min(n,xi+6);q++)pk=Math.max(pk,r.bm[j][q]);
     tag(g,x,Math.max(pt+2,yOf(pk,1)-11),fmtDb(-c)+' dB',C.shave,SH,'center');});
   tag(g,padL+6,pt+4,BAND_NAMES[j]+' BAND ONLY',col,INK,'left');
@@ -424,13 +460,13 @@ function drawLvl(p){const {g,w,h}=fit($('a2'),w=>Math.max(260,Math.min(340,w*.42
   const ph=Math.round(padL+(w-padL-padR)*.97),n=ph-padL,r=cols(p,n,WIN);
   if(focusBand()!==null){const t=drawFocus(g,'a2',r,n,padL,w,padR,v=>Y(lin2db(v)),false,p,ph,pt,Y(botDb));stackTags(g,w-padR-4,t,pt+2,h-pb-8);return;}
   for(let x=0;x<n;x++){const ai=Math.max(r.iM[x],-r.im[x]),ao=Math.max(r.oM[x],-r.om[x]),di=lin2db(ai),dO=lin2db(ao);
-    g.fillStyle=S.mb?'rgba(159,227,255,.45)':'rgba(159,227,255,.8)';g.fillRect(padL+x,Y(dO),1,Y(botDb)-Y(dO));
+    g.fillStyle=S.mb&&SET.overlays?rgbaC(C.kept,.45):rgbaC(C.kept,.8);g.fillRect(padL+x,Y(dO),1,Y(botDb)-Y(dO));
     if(di-dO>.05){g.fillStyle=C.shave;g.fillRect(padL+x,Y(di),1,Y(dO)-Y(di));}}
   bandEnvelopes(g,r,n,padL,v=>Y(lin2db(v)),false);
   hline(g,padL,w-padR,Y(ceilDb),C.ceil,[5,4]);
-  if(!isHard(S.knee)&&E.s>.01){hline(g,padL,ph,Y(lin2db(E.s)),'rgba(255,181,71,.4)',[2,4]);txt(g,'KNEE '+fmtDb(lin2db(E.s)),padL+6,Y(lin2db(E.s))+9,'left','middle','rgba(255,181,71,.8)',9);}
+  if(!isHard(S.knee)&&E.s>.01){hline(g,padL,ph,Y(lin2db(E.s)),rgbaC(C.ceil,.4),[2,4]);txt(g,'KNEE '+fmtDb(lin2db(E.s)),padL+6,Y(lin2db(E.s))+9,'left','middle',rgbaC(C.ceil,.8),9);}
   const tags=[{y:Y(ceilDb)-10,text:'CEIL '+fmtDb(ceilDb),bg:C.ceil,fg:CE}].concat(bandLines(g,'a2',padL,w-padR,d=>Y(d),false,[Y(ceilDb)]));
-  hitsInWindow(p,WIN,(hh,age)=>{if(hh.shave<.15)return;const x=ph-age/(r.bpp*BIN);if(x<padL+30||x>w-120)return;cutFlag(g,x,Math.max(pt+2,Y(lin2db(hh.pin))-11),hh);});
+  if(SET.labels)hitsInWindow(p,WIN,(hh,age)=>{if(hh.shave<.15)return;const x=ph-age/(r.bpp*BIN);if(x<padL+30||x>w-120)return;cutFlag(g,x,Math.max(pt+2,Y(lin2db(hh.pin))-11),hh);});
   stackTags(g,w-padR-4,tags,pt+2,h-pb-8);
 }
 /* ---------------- WAVE view ---------------- */
@@ -442,15 +478,15 @@ function drawWave(p){const {g,w,h}=fit($('a1'),w=>Math.max(260,Math.min(340,w*.4
   const ph=Math.round(padL+(w-padL-padR)*.82),n=ph-padL,r=cols(p,n,WIN);
   if(focusBand()!==null){const t=drawFocus(g,'a1',r,n,padL,w,padR,(v,sg)=>Y(sg*v),true,p,ph,10,mid);g.fillStyle='rgba(223,230,239,.35)';g.fillRect(ph,8,1,h-20);stackTags(g,w-padR-2,t,10,mid-12);return;}
   g.fillStyle=C.shave;for(let x=0;x<n;x++){if(r.iM[x]>r.oM[x]+1e-4)g.fillRect(padL+x,Y(r.iM[x]),1,Y(r.oM[x])-Y(r.iM[x]));if(r.im[x]<r.om[x]-1e-4)g.fillRect(padL+x,Y(r.om[x]),1,Y(r.im[x])-Y(r.om[x]));}
-  g.fillStyle=S.mb?'rgba(159,227,255,.5)':'rgba(159,227,255,.85)';for(let x=0;x<n;x++)g.fillRect(padL+x,Y(r.oM[x]),1,Math.max(1,Y(r.om[x])-Y(r.oM[x])));
+  g.fillStyle=S.mb&&SET.overlays?rgbaC(C.kept,.5):rgbaC(C.kept,.85);for(let x=0;x<n;x++)g.fillRect(padL+x,Y(r.oM[x]),1,Math.max(1,Y(r.om[x])-Y(r.oM[x])));
   bandEnvelopes(g,r,n,padL,(v,sg)=>Y(sg*v),true);
   [E.c,-E.c].forEach(v=>hline(g,padL,w-padR,Y(v),C.ceil,[5,4]));
   const tags=[{y:Y(E.c)-10,text:'CEIL '+fmtDb(S.ceiling),bg:C.ceil,fg:CE}].concat(bandLines(g,'a1',padL,w-padR,(d,sg)=>Y(sg*db2lin(d)),true,[Y(E.c)]));
   g.fillStyle='rgba(223,230,239,.35)';g.fillRect(ph,8,1,h-20);
-  hitsInWindow(p,WIN,(hh,age)=>{if(hh.shave<.15)return;const x=ph-age/(r.bpp*BIN);if(x<padL+4)return;const yi=Y(hh.sign*hh.pin),yo=Y(hh.sign*hh.pout);
+  if(SET.labels)hitsInWindow(p,WIN,(hh,age)=>{if(hh.shave<.15)return;const x=ph-age/(r.bpp*BIN);if(x<padL+4)return;const yi=Y(hh.sign*hh.pin),yo=Y(hh.sign*hh.pout);
     g.strokeStyle=C.text;g.beginPath();g.moveTo(x+.5,yi);g.lineTo(x+.5,yo);g.moveTo(x-3,yi+.5);g.lineTo(x+4,yi+.5);g.moveTo(x-3,yo+.5);g.lineTo(x+4,yo+.5);g.stroke();
     cutFlag(g,x,hh.sign>0?Math.max(10,yi-12):Math.min(h-40,yi+12),hh,' dB');});
-  g.fillStyle='rgba(255,79,139,.75)';for(let x=0;x<n;x++)if(r.cl[x])g.fillRect(padL+x,h-6,1,4);
+  g.fillStyle=rgbaC(C.shave,.75);for(let x=0;x<n;x++)if(r.cl[x])g.fillRect(padL+x,h-6,1,4);
   stackTags(g,w-padR-2,tags,10,mid-12);
 }
 /* ---------------- CURVE view ---------------- */
@@ -460,22 +496,22 @@ function drawCurve(p){const {g,w,h}=fit($('b1'),w=>Math.max(280,Math.min(400,w*.
   for(let d=R0;d<=R1;d+=6){g.fillStyle=d===0?C.gridHi:C.grid;g.fillRect(Math.round(X(d)),pt,1,h-pt-pb);g.fillRect(pl,Math.round(Yc(d)),w-pl-pr,1);
     if(d%12===0){txt(g,fmtDb(d,0),X(d),h-pb+4,'center','top');txt(g,fmtDb(d,0),pl-4,Yc(d),'right','middle');}}
   txt(g,'INPUT dBFS →',w-pr,h-2,'right','bottom');
-  const c=E.c,k=kneeK();if(k>0){const xs=X(lin2db(E.s));g.fillStyle='rgba(255,181,71,.07)';g.fillRect(xs,pt,X(R1)-xs,h-pt-pb);}
+  const c=E.c,k=kneeK();if(k>0){const xs=X(lin2db(E.s));g.fillStyle=rgbaC(C.ceil,.07);g.fillRect(xs,pt,X(R1)-xs,h-pt-pb);}
   const pts=[];for(let d=R0;d<=R1+1e-6;d+=.5)pts.push([d,lin2db(clipS(db2lin(d),c,k))]);
-  g.beginPath();pts.forEach(([d,q],i)=>i?g.lineTo(X(d),Yc(q)):g.moveTo(X(d),Yc(q)));for(let i=pts.length-1;i>=0;i--)g.lineTo(X(pts[i][0]),Yc(pts[i][0]));g.fillStyle='rgba(255,79,139,.22)';g.fill();
+  g.beginPath();pts.forEach(([d,q],i)=>i?g.lineTo(X(d),Yc(q)):g.moveTo(X(d),Yc(q)));for(let i=pts.length-1;i>=0;i--)g.lineTo(X(pts[i][0]),Yc(pts[i][0]));g.fillStyle=rgbaC(C.shave,.22);g.fill();
   g.setLineDash([3,4]);g.strokeStyle=C.label;g.beginPath();g.moveTo(X(R0),Yc(R0));g.lineTo(X(R1),Yc(R1));g.stroke();g.setLineDash([]);
   hline(g,pl,w-pr,Yc(S.ceiling),C.ceil,[5,4]);
   // band transfer curves
-  if(S.mb)activeBands().forEach(j=>{const B=S.band[j],bg=db2lin(B.drive),bcl=db2lin(B.ceiling);g.save();g.strokeStyle=BAND_COL[j];g.setLineDash(BAND_DASH[j]);g.globalAlpha=S.edit===j?1:.7;g.lineWidth=S.edit===j?1.8:1.2;
+  if(S.mb&&SET.overlays)activeBands().forEach(j=>{const B=S.band[j],bg=db2lin(B.drive),bcl=db2lin(B.ceiling);g.save();g.strokeStyle=BAND_COL[j];g.setLineDash(BAND_DASH[j]);g.globalAlpha=S.edit===j?1:.7;g.lineWidth=S.edit===j?1.8:1.2;
     g.beginPath();for(let d=R0;d<=R1;d+=.5){const y=lin2db(clipS(db2lin(d)*bg,bcl,B.knee));d===R0?g.moveTo(X(d),Yc(y)):g.lineTo(X(d),Yc(y));}g.stroke();g.restore();});
   const tags=[{y:Yc(S.ceiling)+12,text:'CEIL '+fmtDb(S.ceiling),bg:C.ceil,fg:CE}].concat(bandLines(g,'b1',pl,w-pr,d=>Yc(d),false,[Yc(S.ceiling)]));
   g.strokeStyle=C.kept;g.lineWidth=2;g.beginPath();pts.forEach(([d,q],i)=>i?g.lineTo(X(d),Yc(q)):g.moveTo(X(d),Yc(q)));g.stroke();g.lineWidth=1;
-  const n=(SR*.03)|0;for(let j=0;j<n;j+=3){const i=mod(Math.floor(p)-j,LEN),a=Math.abs(inp[i]);if(a<.012)continue;const q=Math.abs(out[i]),al=.75*(1-j/n)+.1;g.fillStyle=a-q>1e-4?`rgba(255,79,139,${al})`:`rgba(159,227,255,${al})`;g.fillRect(X(lin2db(a))-1.5,Yc(lin2db(q))-1.5,3,3);}
+  const n=(SR*.03)|0;for(let j=0;j<n;j+=3){const i=mod(Math.floor(p)-j,LEN),a=Math.abs(inp[i]);if(a<.012)continue;const q=Math.abs(out[i]),al=.75*(1-j/n)+.1;g.fillStyle=a-q>1e-4?rgbaC(C.shave,al):rgbaC(C.kept,al);g.fillRect(X(lin2db(a))-1.5,Yc(lin2db(q))-1.5,3,3);}
   let pi=0;const nb=Math.ceil(.35*SR/BIN),pb0=Math.floor(p/BIN);for(let b=0;b<nb;b++){const i=mod(pb0-b,NB);pi=Math.max(pi,bIn[i],-bInMn[i]);}
   cst.pin+=(pi-cst.pin)*.3;const pind=lin2db(cst.pin),poutd=lin2db(clipS(cst.pin,c,k)),sh=pind-poutd;
-  if(cst.pin>.002){const xe=Math.min(R1,pind),gb=h-pb,gr=g.createLinearGradient(0,pt,0,gb);gr.addColorStop(0,'rgba(159,227,255,.42)');gr.addColorStop(1,'rgba(159,227,255,.06)');
+  if(cst.pin>.002){const xe=Math.min(R1,pind),gb=h-pb,gr=g.createLinearGradient(0,pt,0,gb);gr.addColorStop(0,rgbaC(C.kept,.42));gr.addColorStop(1,rgbaC(C.kept,.06));
     g.beginPath();g.moveTo(X(R0),gb);for(let d=R0;d<xe;d+=.25)g.lineTo(X(d),Yc(lin2db(clipS(db2lin(d),c,k))));g.lineTo(X(xe),Yc(poutd));g.lineTo(X(xe),gb);g.closePath();g.fillStyle=gr;g.fill();
-    g.strokeStyle='rgba(159,227,255,.7)';g.beginPath();g.moveTo(X(xe)+.5,Yc(poutd));g.lineTo(X(xe)+.5,gb);g.stroke();}
+    g.strokeStyle=rgbaC(C.kept,.7);g.beginPath();g.moveTo(X(xe)+.5,Yc(poutd));g.lineTo(X(xe)+.5,gb);g.stroke();}
   if(cst.pin>.02){const x=X(pind);g.strokeStyle=C.shave;g.lineWidth=2;g.beginPath();g.moveTo(x,Yc(pind));g.lineTo(x,Yc(poutd));g.stroke();g.lineWidth=1;
     if(sh>.1)tag(g,x-6,(Yc(pind)+Yc(poutd))/2,fmtDb(-sh)+' dB',C.shave,SH,'right');}
   const kd=lin2db(E.s),kx=X(kd),ky=Yc(kd),hard=isHard(S.knee);
@@ -497,10 +533,10 @@ function drawMeter(p,now){const ah=document.querySelector('.panes > div:not([hid
     activeBands().forEach(j=>{let v=0;for(let i=0;i<nb;i++)v=Math.max(v,bandSh[j][mod(pb0-i,NB)]);meters.push({id:'b'+j,label:BAND_NAMES[j][0],v,band:true,col:BAND_COL[j]});});}
   meters.push({id:'all',label:S.mb?'ALL':'CUT',v:mi>1e-4?Math.min(48,Math.max(0,lin2db(mi)-lin2db(mo))):0});
   const mt=58,mb=m.h-34,MX=18,MY=d=>mt+Math.min(d,MX)/MX*(mb-mt),scaleW=24,n=meters.length,gap=6,avail=m.w-scaleW-12,bw=Math.min(22,(avail-gap*(n-1))/n),tot=n*bw+(n-1)*gap,x0=scaleW+(avail-tot)/2+4;
-  for(let d=0;d<=MX;d+=3){txt(mg,d?'−'+d:'0',scaleW-2,MY(d),'right','middle',C.label,9);}
+  for(let d=0;d<=MX;d+=SET.step){txt(mg,d?'−'+d:'0',scaleW-2,MY(d),'right','middle',C.label,SET.step<2?8:9);}
   meters.forEach((M,q)=>{const hh=MH[M.id]||(MH[M.id]={live:0,hold:0,t:0});hh.live=Math.max(M.v,hh.live-0.6);if(hh.live>=hh.hold||now-hh.t>2000){hh.hold=hh.live;hh.t=now;}
     const x=x0+q*(bw+gap);txt(mg,M.label,x+bw/2,mt-12,'center','middle',M.band?M.col:C.text,9);
-    mg.fillStyle='#151c25';mg.fillRect(x,mt,bw,mb-mt);for(let d=0;d<=MX;d+=3){mg.fillStyle=C.grid;mg.fillRect(x,Math.round(MY(d)),bw,1);}
+    mg.fillStyle='#151c25';mg.fillRect(x,mt,bw,mb-mt);for(let d=0;d<=MX;d+=SET.step){mg.fillStyle=C.grid;mg.fillRect(x,Math.round(MY(d)),bw,1);}
     mg.fillStyle=M.band?M.col:C.shave;mg.fillRect(x,mt,bw,MY(hh.live)-mt);mg.fillStyle=C.text;mg.fillRect(x-1,Math.round(MY(hh.hold)),bw+2,2);
     txt(mg,bw<20?Math.round(hh.hold).toString():(hh.hold<0.05?'0.0':fmtDb(-hh.hold)).replace('−',''),x+bw/2,m.h-18,'center','middle',M.band?C.text:C.shave,bw<20?9:(n>2?10:12));});
   txt(mg,'CUT HOLD −dB',m.w/2,m.h-5,'center','middle',C.label,8);
@@ -519,13 +555,13 @@ function drawStrip(p){const {g,w,h}=fit($('xs'),()=>58);const pl=48,pr=Math.roun
   if(S.mb){const edges=[F0].concat(S.bands===3?XO:[XO[0]]).concat([F1]);activeBands().forEach((j,q)=>{g.fillStyle=BAND_COL[j];g.globalAlpha=.1;g.fillRect(X(edges[q]),top,X(edges[q+1])-X(edges[q]),bot-top);g.globalAlpha=1;});}
   (w<600?[100,1000,10000]:[50,100,200,500,1000,2000,5000,10000]).forEach(f=>{g.fillStyle=C.grid;g.fillRect(Math.round(X(f)),top,1,bot-top);txt(g,f>=1000?f/1000+'k':String(f),X(f),h-6,'center','middle',C.label,8);});
   g.beginPath();g.moveTo(X(F0),bot);for(let x=pl;x<=w-pr;x+=2){const f=Fx(x),bi=Math.max(1,Math.min(FN/2-1,Math.round(f/SR*FN)));g.lineTo(x,Yd(spec[bi]));}g.lineTo(w-pr,bot);g.closePath();
-  g.fillStyle='rgba(159,227,255,.22)';g.fill();g.strokeStyle='rgba(159,227,255,.7)';g.stroke();
+  g.fillStyle=rgbaC(C.kept,.22);g.fill();g.strokeStyle=rgbaC(C.kept,.7);g.stroke();
   txt(g,'SPECTRUM',pl-6,top+6,'right','middle',C.label,8);
   XS.handles=[];
   if(S.mb){(S.bands===3?[0,1]:[0]).forEach(q=>{const x=X(XO[q]);g.fillStyle=C.text;g.fillRect(Math.round(x)-1,top,2,bot-top);g.beginPath();g.arc(x,top+(bot-top)/2,5,0,7);g.fill();
     tag(g,x+7,top+9,fmtHz(XO[q]),'#1b2430',C.text,'left');XS.handles.push({q,x});});
     if(pr>140)txt(g,'drag to set crossovers',w-pr+10,h/2,'left','middle',C.label,8);}
-  else if(pr>140)txt(g,'turn on MULTIBAND to split bands',w-pr+10,h/2,'left','middle',C.label,8);
+  else if(pr>140)txt(g,'multiband off',w-pr+10,h/2,'left','middle',C.label,8);
 }
 (function(){const cv=$('xs');let drag=null;const pos=e=>e.clientX-cv.getBoundingClientRect().left;
   cv.addEventListener('pointerdown',e=>{if(!XS.handles)return;const x=pos(e);const hnd=XS.handles.find(hd=>Math.abs(hd.x-x)<9);if(hnd){drag=hnd.q;cv.setPointerCapture(e.pointerId);e.preventDefault();}});
@@ -548,6 +584,16 @@ function makeDraggable(id,key){const cv=$(id);let mode=null;
   cv.addEventListener('pointerup',()=>{mode=null;});cv.addEventListener('pointercancel',()=>{mode=null;});}
 makeDraggable('a2','a2');makeDraggable('a1','a1');makeDraggable('b1','b1');
 
+/* ---------------- view panel ---------------- */
+(function(){const opts={gui:Object.entries(GUI_THEMES).map(([k,v])=>[k,v.name]),meter:Object.entries(METER_THEMES).map(([k,v])=>[k,v.name]),
+    step:[[1,'1 dB'],[2,'2 dB'],[3,'3 dB'],[6,'6 dB']],labels:[[true,'SHOW'],[false,'HIDE']],overlays:[[true,'SHOW'],[false,'HIDE']]};
+  const render=()=>Object.keys(opts).forEach(key=>{$('vp-'+key).innerHTML=opts[key].map(([v,n])=>`<button type="button" data-v="${v}" aria-pressed="${SET[key]===v}">${n.toUpperCase()}</button>`).join('');});
+  Object.keys(opts).forEach(key=>$('vp-'+key).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const o=opts[key].find(([v])=>String(v)===b.dataset.v);SET[key]=o[0];applyView();render();syncUI();}));
+  const btn=$('view-btn'),pan=$('view-panel');btn.addEventListener('click',()=>{pan.hidden=!pan.hidden;btn.setAttribute('aria-expanded',!pan.hidden);});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!pan.hidden){pan.hidden=true;btn.setAttribute('aria-expanded','false');}});
+  document.addEventListener('pointerdown',e=>{if(!pan.hidden&&!pan.contains(e.target)&&e.target!==btn){pan.hidden=true;btn.setAttribute('aria-expanded','false');}});
+  render();})();
+applyView();
 /* ---------------- loop ---------------- */
 const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');let last=performance.now(),view='top';
 [['top','v-top'],['tb','v-tb'],['curve','v-curve']].forEach(([v,id])=>$(id).addEventListener('click',()=>{view=v;
