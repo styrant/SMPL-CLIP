@@ -128,8 +128,8 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 <main>
 <header class="intro">
   <span class="eyebrow">Plugin concept · UI drafts v1</span>
-  <h1>Shave Scope and Curve &amp; Map, three ways each</h1>
-  <p class="lede">A1 and B1 are the drafts you picked, shown again as a baseline. Each of the other variations changes one decision, so you can choose per feature rather than per screen.</p>
+  <h1>Shave Scope variations</h1>
+  <p class="lede">A1 is the original Shave Scope, shown as a baseline. A2 draws the waveform on a dB scale, and B3 adds a small curve and a colour strip of dB cut.</p>
   <p>Same live clipper and drum loop as before. Every dB figure on screen is measured from the actual output.</p>
 </header>
 
@@ -150,34 +150,17 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 <div class="controls" id="a2-ctl"></div></div>
 <div class="pros"><span><b>+</b> A 1 dB cut is as visible as a 10 dB one</span><span><b>+</b> Measure the cut against the ruler</span><span><b>−</b> Less like a waveform</span></div></div>
 
-<div class="var"><span class="vt">A3 · split lanes</span><h3>Kept lane + removed lane</h3>
-<p class="d">The output and the removed signal get separate lanes. The bottom lane is the delta signal on its own dBFS scale, so you can see the shape of what was cut, such as click or body, with each hit labeled.</p>
-<div class="plug"><div class="plug-head"><span class="logo">SMPL<b>·</b>CLIP</span><span class="view">A3 · split lanes</span><span class="preset">Drum bus · init</span></div>
-<div class="screen"><canvas id="a3" aria-label="Kept and removed lanes"></canvas></div><div class="controls" id="a3-ctl"></div></div>
-<div class="pros"><span><b>+</b> Pairs naturally with Delta listen</span><span><b>+</b> Nothing overlaps</span><span><b>−</b> Takes more height</span></div></div>
 </div></section>
 
-<section class="draft"><div class="draft-head"><span class="tag">Draft B · Curve &amp; Map</span><h2>Curve first</h2>
-<p>The question here is what should sit next to the transfer curve.</p></div>
+<section class="draft"><div class="draft-head"><span class="tag">Draft B · Curve &amp; Map</span><h2>Curve as an inset</h2>
+<p>The scope stays the main view, with the curve as a small inset.</p></div>
 <div class="vgrid">
-
-<div class="var"><span class="vt">B1 · baseline</span><h3>Curve + one-bar map</h3>
-<p class="d">The dB transfer curve with live dots, and a time map underneath showing how many dB were cut at each moment of the bar.</p>
-<div class="plug"><div class="plug-head"><span class="logo">SMPL<b>·</b>CLIP</span><span class="view">B1 · curve + map</span><span class="preset">Drum bus · init</span></div>
-<div class="screen"><canvas id="b1" aria-label="Transfer curve"></canvas><canvas id="b1m" aria-label="Cut map" style="border-top:1px solid #182029"></canvas></div><div class="controls" id="b1-ctl"></div></div>
-<div class="pros"><span><b>+</b> Shows when cuts happen</span><span><b>−</b> Doesn't group hits by instrument</span></div></div>
-
-<div class="var"><span class="vt">B2 · per instrument</span><h3>Curve + cut spread</h3>
-<p class="d">The map is replaced by a dot plot: one row each for kick, snare and hats, and one dot per hit at the dB it lost. The bar shows each instrument's range and the tick shows its average.</p>
-<div class="plug"><div class="plug-head"><span class="logo">SMPL<b>·</b>CLIP</span><span class="view">B2 · curve + spread</span><span class="preset">Drum bus · init</span></div>
-<div class="screen b-grid"><canvas id="b2" aria-label="Transfer curve"></canvas><canvas id="b2s" aria-label="Cut per instrument" style="border-left:1px solid #182029"></canvas></div><div class="controls" id="b2-ctl"></div></div>
-<div class="pros"><span><b>+</b> Answers "is it only the kick?"</span><span><b>+</b> Good for setting the knee</span><span><b>−</b> Needs hit classification</span></div></div>
 
 <div class="var"><span class="vt">B3 · hybrid</span><h3>Scope with curve inset + heat strip</h3>
 <p class="d">A blend of A and B: the scope is the main view, a small curve sits in the corner, and a heat strip along the bottom colors each moment by dB cut, with a printed scale.</p>
 <div class="plug"><div class="plug-head"><span class="logo">SMPL<b>·</b>CLIP</span><span class="view">B3 · hybrid</span><span class="preset">Drum bus · init</span></div>
 <div class="screen"><canvas id="b3" aria-label="Scope with curve inset"></canvas></div><div class="controls" id="b3-ctl"></div></div>
-<div class="pros"><span><b>+</b> Everything on one screen</span><span><b>−</b> Busiest of the six</span></div></div>
+<div class="pros"><span><b>+</b> Everything on one screen</span><span><b>−</b> Busiest of the three</span></div></div>
 </div></section>
 <p class="try" style="margin-top:40px">Earlier drafts: <a href="https://claude.ai/artifact/4Aa4L41qeFwz9YvcvbHqUn" style="color:var(--accent)">SMPL-CLIP Drafts v0</a></p>
 </main>
@@ -277,7 +260,7 @@ function syncUI(){
   segs.forEach(({h,s})=>{h.setAttribute('aria-pressed',S.mode==='hard');s.setAttribute('aria-pressed',S.mode==='soft');});
   deltas.forEach(d=>d.setAttribute('aria-pressed',S.delta));
 }
-['a1','a2','a3','b1','b2','b3'].forEach(buildControls);
+['a1','a2','b3'].forEach(buildControls);
 
 const MONO='"JetBrains Mono", ui-monospace, monospace';
 function fit(cv,hf){const w=Math.max(1,Math.round(cv.getBoundingClientRect().width)),h=Math.round(hf(w)),d=window.devicePixelRatio||1;
@@ -419,7 +402,7 @@ function currentHitIndex(p){let idx=hits.length-1;for(let i=0;i<hits.length;i++)
 function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;
   if(playing)posSec=mod(ac.currentTime-t0+off,2);else if(!reduce.matches)posSec=mod(posSec+dt,2);
   const p=posSec*SR,cur=currentHitIndex(p);
-  drawA1(p);drawA2(p,now);drawA3(p);drawB1(p);drawB2(p,cur);drawB3(p);requestAnimationFrame(frame);}
+  drawA1(p);drawA2(p,now);drawB3(p);requestAnimationFrame(frame);}
 process();syncUI();requestAnimationFrame(frame);
 })();
 
