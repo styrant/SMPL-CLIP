@@ -139,14 +139,14 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
   <span class="eyebrow">Plugin concept · UI draft v2</span>
   <h1>One clipper, three ways to read the cut</h1>
   <p class="lede">The scope and the curve are now one plugin. A switch in the header changes the view. The knobs, ceiling and readouts stay put.</p>
-  <p>TOP draws the waveform on a dB scale, so every cut can be read against the ruler. TOP/BOTTOM shows the full waveform, both polarities, at linear scale. CURVE shows the transfer curve full size. The CUT meter on the right stays visible in every view. Drag the amber ceiling line in any view, and drag the knee point on the curve to change the knee.</p>
+  <p>LVL draws the waveform on a dB scale, so every cut can be read against the ruler. WAVE shows the full waveform, both polarities, at linear scale. CURVE shows the transfer curve full size. The CUT meter on the right stays visible in every view. Drag the amber ceiling line in any view, and drag the knee point on the curve to change the knee.</p>
 </header>
 <section class="draft" style="border-top:0;margin-top:0;padding-top:0">
 <div class="plug">
   <div class="plug-head"><span class="logo">SMPL<b>·</b>CLIP</span>
     <div class="seg viewsw" role="group" aria-label="Display view">
-      <button type="button" id="v-top" aria-pressed="true">TOP</button>
-      <button type="button" id="v-tb" aria-pressed="false">TOP/BOTTOM</button>
+      <button type="button" id="v-top" aria-pressed="true">LVL</button>
+      <button type="button" id="v-tb" aria-pressed="false">WAVE</button>
       <button type="button" id="v-curve" aria-pressed="false">CURVE</button>
     </div>
     </div>
@@ -159,8 +159,8 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
       <div class="ro mbro off"><span class="l">High cut</span><span class="v sh" id="r-b2">—</span></div>
       <div class="ro mbro off"><span class="l">Final stage</span><span class="v sh" id="r-b3">—</span></div>
     </div>
-    <div class="side"><div class="panes"><div id="pane-top"><canvas id="a2" aria-label="Top view: dB envelope"></canvas></div>
-    <div id="pane-tb" hidden><canvas id="a1" aria-label="Top and bottom view: linear waveform"></canvas></div>
+    <div class="side"><div class="panes"><div id="pane-top"><canvas id="a2" aria-label="Level view: dB envelope"></canvas></div>
+    <div id="pane-tb" hidden><canvas id="a1" aria-label="Wave view: linear waveform"></canvas></div>
     <div id="pane-curve" hidden><canvas id="b1" aria-label="Curve view"></canvas></div></div><div class="meterwrap"><canvas id="a2m" aria-label="Cut meter"></canvas></div></div>
   </div>
   <div class="controls" id="m-ctl"></div>
