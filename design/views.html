@@ -179,6 +179,12 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 .viewpanel{position:absolute; z-index:4; top:50px; left:12px; width:min(780px,calc(100% - 24px)); max-height:calc(100% - 62px); overflow:auto; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:20px; background:var(--p-face); border:1px solid var(--p-label); border-radius:8px; padding:14px; display:grid; gap:12px; box-shadow:0 16px 40px -12px rgba(0,0,0,.6)}
 .vp-row{display:grid; gap:6px; align-content:start}
 .vp-row.full{grid-column:1/-1}
+.viewpanel{width:min(600px,calc(100% - 24px)); padding:10px 12px; row-gap:8px; column-gap:14px;
+  background:color-mix(in srgb, var(--p-face) 72%, transparent); -webkit-backdrop-filter:blur(1.5px); backdrop-filter:blur(1.5px)}
+.vp-row{gap:4px}
+.vp-row .ctl-label{font-size:9px}
+.vp-row .seg{background:color-mix(in srgb, var(--p-bezel) 80%, transparent)}
+.vp-row .seg button{padding-top:4px; padding-bottom:4px; font-size:10px}
 .vp-row.solo{grid-column:1/-1} .vp-row.solo .seg{width:calc(50% - 10px)}
 @media (max-width:700px){.vp-row.solo .seg{width:100%}}
 .vp-row{justify-items:center; text-align:center}
