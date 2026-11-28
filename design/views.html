@@ -346,6 +346,9 @@ function curve(g,x0,y0,w,h,p,o){const pl=x0+(o.small?26:40),pr=8,pt=y0+(o.small?
   const n=(SR*.03)|0;for(let j=0;j<n;j+=3){const i=mod(Math.floor(p)-j,LEN),a=Math.abs(inp[i]);if(a<.012)continue;const q=Math.abs(out[i]),al=.75*(1-j/n)+.1;g.fillStyle=a-q>1e-4?`rgba(255,79,139,${al})`:`rgba(159,227,255,${al})`;g.fillRect(X(lin2db(a))-1.5,Yc(lin2db(q))-1.5,3,3);}
   let pi=0;const nb=Math.ceil(.35*SR/BIN),pb0=Math.floor(p/BIN);for(let b=0;b<nb;b++){const i=mod(pb0-b,NB);pi=Math.max(pi,bIn[i],-bInMn[i]);}
   o.st.pin+=(pi-o.st.pin)*.3;const pind=lin2db(o.st.pin),poutd=lin2db(clipS(o.st.pin,c,k)),sh=pind-poutd;
+  if(o.st.pin>.002){const xe=Math.min(R1,pind),gb=y0+h-pb,gr=g.createLinearGradient(0,pt,0,gb);gr.addColorStop(0,'rgba(159,227,255,.42)');gr.addColorStop(1,'rgba(159,227,255,.06)');
+    g.beginPath();g.moveTo(X(R0),gb);for(let d=R0;d<xe;d+=.25)g.lineTo(X(d),Yc(lin2db(clipS(db2lin(d),c,k))));g.lineTo(X(xe),Yc(poutd));g.lineTo(X(xe),gb);g.closePath();g.fillStyle=gr;g.fill();
+    g.strokeStyle='rgba(159,227,255,.7)';g.beginPath();g.moveTo(X(xe)+.5,Yc(poutd));g.lineTo(X(xe)+.5,gb);g.stroke();}
   if(o.st.pin>.02){const x=X(pind);g.strokeStyle=C.shave;g.lineWidth=2;g.beginPath();g.moveTo(x,Yc(pind));g.lineTo(x,Yc(poutd));g.stroke();g.lineWidth=1;
     if(sh>.1)tag(g,x-6,(Yc(pind)+Yc(poutd))/2,fmtDb(-sh)+(o.small?'':' dB'),C.shave,SH,'right');}
   if(!o.small)tag(g,x0+w-pr-2,Yc(S.ceiling)+12,'CEIL '+fmtDb(S.ceiling),C.ceil,CE,'right');
