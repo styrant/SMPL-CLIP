@@ -154,6 +154,9 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 .plug-head .logo{grid-column:2; grid-row:1}
 .plug-head .viewsw{grid-column:3; grid-row:1; justify-self:end}
 .xstrip{border-top:1px solid #182029}
+.xsbar{border-top:1px solid #182029; display:flex; justify-content:flex-start; padding:3px 8px}
+#xs-tog{font:500 10px var(--f-mono); letter-spacing:.12em; color:var(--p-label); background:transparent; border:0; padding:3px 6px; cursor:pointer; border-radius:3px}
+#xs-tog:hover{color:var(--p-text); background:#151c25}
 .plug{position:relative}
 .gear{font:500 11px var(--f-mono); letter-spacing:.1em; color:var(--p-label); background:var(--p-bezel); border:1px solid transparent; border-radius:4px; padding:5px 9px; cursor:pointer}
 .gear[aria-expanded="true"]{color:var(--p-text); border-color:var(--p-label)}
@@ -205,7 +208,8 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
       <div id="pane-tb" hidden><canvas id="a1" aria-label="Wave view: linear waveform"></canvas></div>
       <div id="pane-curve" hidden><canvas id="b1" aria-label="Curve view"></canvas></div>
     </div><div class="meterwrap"><canvas id="mtr" aria-label="Cut, input and output meters"></canvas></div></div>
-    <canvas id="xs" class="xstrip" aria-label="Spectrum and crossover points"></canvas>
+    <div class="xsbar"><button type="button" id="xs-tog" aria-expanded="false" aria-controls="xs">SPECTRUM · TONE CURVE ▸</button></div>
+    <canvas id="xs" class="xstrip" aria-label="Spectrum, tone curve and crossover points" hidden></canvas>
   </div>
   <div class="tonerow">
     <button type="button" class="delta" id="tone-on" aria-pressed="true">TONE</button>
@@ -268,7 +272,7 @@ const METER_THEMES={
   heat:{name:'Heat',kept:'#8be07a',shave:'#ff5a3c',ceil:'#ffd84a'},
   mono:{name:'Mono',kept:'#c9d1db',shave:'#ff7a45',ceil:'#ffffff'},
   cvd:{name:'Colorblind',kept:'#56b4e9',shave:'#e69f00',ceil:'#f0e442'}};
-const SET={gui:'graphite',meter:'classic',step:3,labels:true,overlays:true};
+const SET={gui:'graphite',meter:'classic',step:3,labels:true,overlays:true,strip:false};
 try{Object.assign(SET,JSON.parse(localStorage.getItem('smplclip-view')||'{}'));}catch(e){}
 function applyView(){const plug=document.querySelector('.plug'),G=GUI_THEMES[SET.gui]||GUI_THEMES.graphite,M=METER_THEMES[SET.meter]||METER_THEMES.classic;
   Object.keys(G).forEach(k=>{if(k.startsWith('--'))plug.style.setProperty(k,G[k]);});
@@ -538,7 +542,7 @@ function drawFocus(g,key,r,n,padL,w,padR,yOf,mirror,p,ph,pt,bot){const j=focusBa
   return [{y:ys[0]-10,text:BAND_NAMES[j][0]+' '+fmtDb(db),bg:col,fg:INK}];}
 
 /* ---------------- LVL view ---------------- */
-function drawLvl(p){const {g,w,h}=fit($('a2'),w=>Math.max(260,Math.min(340,w*.42)));
+function drawLvl(p){const {g,w,h}=fit($('a2'),w=>Math.max(260,Math.min(340,w*.42))+EXH());
   const padL=48,padR=8,pt=14,pb=22,ceilDb=S.ceiling,topDb=Math.max(6,Math.ceil((lin2db(E.peakIn)+2)/3)*3),botDb=-36;
   const Y=d=>pt+(topDb-Math.max(botDb,Math.min(topDb,d)))/(topDb-botDb)*(h-pt-pb);
   GEO.a2.ceilY=[Y(ceilDb)];GEO.a2.dbAt=y=>topDb-(y-pt)/(h-pt-pb)*(topDb-botDb);
@@ -556,7 +560,7 @@ function drawLvl(p){const {g,w,h}=fit($('a2'),w=>Math.max(260,Math.min(340,w*.42
   stackTags(g,w-padR-4,tags,pt+2,h-pb-8);
 }
 /* ---------------- WAVE view ---------------- */
-function drawWave(p){const {g,w,h}=fit($('a1'),w=>Math.max(260,Math.min(340,w*.42)));
+function drawWave(p){const {g,w,h}=fit($('a1'),w=>Math.max(260,Math.min(340,w*.42))+EXH());
   const padL=44,padR=8,mid=(h-10)/2,half=(h-10)/2-16;VM.a1+=(Math.max(1,E.peakIn*1.12)-VM.a1)*.15;const vm=VM.a1,Y=v=>mid-v/vm*half;
   GEO.a1.ceilY=[Y(E.c),Y(-E.c)];GEO.a1.dbAt=y=>lin2db(Math.abs(mid-y)/half*vm);
   let ly=-99;[12,6,3,0,-3,-6,-12,-24].forEach(d=>{const a=db2lin(d);if(a>vm*.99)return;const y=Y(a);[a,-a].forEach(v=>hline(g,padL,w-padR,Y(v),d===0?C.gridHi:C.grid));if(mid-y<12||y-ly<12)return;ly=y;txt(g,fmtDb(d,0),padL-6,y,'right');txt(g,fmtDb(d,0),padL-6,Y(-a),'right');});
@@ -577,7 +581,7 @@ function drawWave(p){const {g,w,h}=fit($('a1'),w=>Math.max(260,Math.min(340,w*.4
 }
 /* ---------------- CURVE view ---------------- */
 const R0=-36,R1=18,cst={pin:0};
-function drawCurve(p){const {g,w,h}=fit($('b1'),w=>Math.max(280,Math.min(400,w*.5)));
+function drawCurve(p){const {g,w,h}=fit($('b1'),w=>Math.max(280,Math.min(400,w*.5))+EXH());
   const pl=40,pr=8,pt=14,pb=30,X=d=>pl+(Math.min(R1,Math.max(R0,d))-R0)/(R1-R0)*(w-pl-pr),Yc=d=>pt+(R1-Math.min(R1,Math.max(R0,d)))/(R1-R0)*(h-pt-pb);
   for(let d=R0;d<=R1;d+=6){g.fillStyle=d===0?C.gridHi:C.grid;g.fillRect(Math.round(X(d)),pt,1,h-pt-pb);g.fillRect(pl,Math.round(Yc(d)),w-pl-pr,1);
     if(d%12===0){txt(g,fmtDb(d,0),X(d),h-pb+4,'center','top');txt(g,fmtDb(d,0),pl-4,Yc(d),'right','middle');}}
@@ -633,7 +637,8 @@ function fft(re,im){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j
   for(let len=2;len<=n;len<<=1){const a=-2*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a);for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let j=0;j<len/2;j++){const ur=re[i+j],ui=im[i+j],vr=re[i+j+len/2]*cr-im[i+j+len/2]*ci,vi=re[i+j+len/2]*ci+im[i+j+len/2]*cr;
     re[i+j]=ur+vr;im[i+j]=ui+vi;re[i+j+len/2]=ur-vr;im[i+j+len/2]=ui-vi;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t;}}}}
 const spec=new Float32Array(FN/2).fill(-120);const XS={};
-function drawStrip(p){const {g,w,h}=fit($('xs'),()=>96);const pl=48,pr=Math.round($('mtr').getBoundingClientRect().width)+8,F0=20,F1=20000,X=f=>pl+Math.log(f/F0)/Math.log(F1/F0)*(w-pl-pr),Fx=x=>F0*Math.pow(F1/F0,(x-pl)/(w-pl-pr));
+const EXH=()=>SET.strip?0:72;
+function drawStrip(p){if(SET.strip===false||$('xs').hidden)return;const {g,w,h}=fit($('xs'),()=>96);const pl=48,pr=Math.round($('mtr').getBoundingClientRect().width)+8,F0=20,F1=20000,X=f=>pl+Math.log(f/F0)/Math.log(F1/F0)*(w-pl-pr),Fx=x=>F0*Math.pow(F1/F0,(x-pl)/(w-pl-pr));
   XS.X=X;XS.Fx=Fx;XS.pl=pl;XS.pr=pr;XS.w=w;
   for(let i=0;i<FN;i++){fre[i]=out[mod(Math.floor(p)-FN+i,LEN)]*hann[i];fim[i]=0;}fft(fre,fim);
   for(let i=1;i<FN/2;i++){const d=lin2db(Math.hypot(fre[i],fim[i])/(FN/4));spec[i]=Math.max(d,spec[i]-1.5);}
@@ -681,6 +686,9 @@ function makeDraggable(id,key){const cv=$(id);let mode=null;
   cv.addEventListener('pointerup',()=>{mode=null;});cv.addEventListener('pointercancel',()=>{mode=null;});}
 makeDraggable('a2','a2');makeDraggable('a1','a1');makeDraggable('b1','b1');
 
+/* ---------------- spectrum strip toggle ---------------- */
+function syncStrip(){const t=$('xs-tog');$('xs').hidden=!SET.strip;t.setAttribute('aria-expanded',SET.strip);t.textContent='SPECTRUM · TONE CURVE '+(SET.strip?'▾':'▸');}
+$('xs-tog').addEventListener('click',()=>{SET.strip=!SET.strip;syncStrip();applyView();});
 /* ---------------- view panel ---------------- */
 (function(){const opts={gui:Object.entries(GUI_THEMES).map(([k,v])=>[k,v.name]),meter:Object.entries(METER_THEMES).map(([k,v])=>[k,v.name]),
     step:[[1,'1 dB'],[2,'2 dB'],[3,'3 dB'],[6,'6 dB']],labels:[[true,'SHOW'],[false,'HIDE']],overlays:[[true,'SHOW'],[false,'HIDE']]};
@@ -693,7 +701,7 @@ makeDraggable('a2','a2');makeDraggable('a1','a1');makeDraggable('b1','b1');
     $('vp-osnote').textContent=S.os>1?`${osStages(S.os,SR).length} stages · latency ${osLatencyMs(osStages(S.os,SR)).toFixed(2)} ms in a real-time host`:'no oversampling · aliasing is not suppressed';};
   $('vp-os').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.os=+b.dataset.v;process();syncUI();scheduleRebuild();renderOS();});
   render();renderOS();})();
-applyView();
+applyView();syncStrip();
 /* ---------------- loop ---------------- */
 const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');let last=performance.now(),view='top';
 [['top','v-top'],['tb','v-tb'],['curve','v-curve']].forEach(([v,id])=>$(id).addEventListener('click',()=>{view=v;
