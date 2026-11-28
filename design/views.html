@@ -131,7 +131,7 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
   <span class="eyebrow">Plugin concept · UI draft v2</span>
   <h1>One clipper, three ways to read the cut</h1>
   <p class="lede">The scope and the curve are now one plugin. A switch in the header changes the view. The knobs, ceiling and readouts stay put.</p>
-  <p>TOP draws the waveform on a dB scale, so every cut can be read against the ruler. TOP/BOTTOM shows the full waveform, both polarities, at linear scale. CURVE shows the transfer curve full size. The CUT meter on the right stays visible in every view.</p>
+  <p>TOP draws the waveform on a dB scale, so every cut can be read against the ruler. TOP/BOTTOM shows the full waveform, both polarities, at linear scale. CURVE shows the transfer curve full size. The CUT meter on the right stays visible in every view. Drag the amber ceiling line in any view, and drag the knee point on the curve to change the knee.</p>
 </header>
 <section class="draft" style="border-top:0;margin-top:0;padding-top:0">
 <div class="plug">
@@ -274,7 +274,7 @@ function hitsInWindow(p,win,fn){hits.forEach(h=>{const age=mod(p-h.pidx,LEN);if(
 const VM={a1:1,b3:1};
 
 function linScope(g,w,h,p,o){ // shared linear scope used by A1 and B3
-  const padL=44,padR=o.padR||8,top=o.top||0,H=o.h||h,mid=top+(H-10)/2,half=(H-10)/2-16;VM[o.key]+=(Math.max(1,E.peakIn*1.12)-VM[o.key])*.15;const vm=VM[o.key],Y=v=>mid-v/vm*half;
+  const padL=44,padR=o.padR||8,top=o.top||0,H=o.h||h,mid=top+(H-10)/2,half=(H-10)/2-16;VM[o.key]+=(Math.max(1,E.peakIn*1.12)-VM[o.key])*.15;const vm=VM[o.key],Y=v=>mid-v/vm*half;GEO[o.key]={ceilY:[Y(E.c),Y(-E.c)],dbAt:y=>lin2db(Math.abs(mid-y)/half*vm)};
   let ly=-99;[12,6,3,0,-3,-6,-12,-24].forEach(d=>{const a=db2lin(d);if(a>vm*.99)return;const y=Y(a);[a,-a].forEach(v=>hline(g,padL,w-padR,Y(v),d===0?C.gridHi:C.grid));if(mid-y<12||y-ly<12)return;ly=y;txt(g,fmtDb(d,0),padL-6,y,'right');txt(g,fmtDb(d,0),padL-6,Y(-a),'right');});
   hline(g,padL,w-padR,mid,C.gridHi);txt(g,'−∞',padL-6,mid,'right');
   const ph=Math.round(padL+(w-padL-padR)*(o.ph||.82)),n=ph-padL,r=cols(p,n,WIN);
@@ -295,7 +295,7 @@ function drawA1(p){const {g,w,h}=fit($('a1'),w=>Math.max(260,Math.min(340,w*.42)
 let a2hold=0,a2holdT=0,a2live=0;
 function drawA2(p,now){const {g,w,h}=fit($('a2'),w=>Math.max(260,Math.min(340,w*.42)));
   const padL=48,padR=52,pt=14,pb=22,ceilDb=S.ceiling,topDb=Math.max(6,Math.ceil((lin2db(E.peakIn)+2)/3)*3),botDb=-36;
-  const Y=d=>pt+(topDb-Math.max(botDb,Math.min(topDb,d)))/(topDb-botDb)*(h-pt-pb);
+  const Y=d=>pt+(topDb-Math.max(botDb,Math.min(topDb,d)))/(topDb-botDb)*(h-pt-pb);GEO.a2={ceilY:[Y(ceilDb)],dbAt:y=>topDb-(y-pt)/(h-pt-pb)*(topDb-botDb)};
   for(let d=botDb;d<=topDb;d+=6){hline(g,padL,w-padR,Y(d),d===0?C.gridHi:C.grid);txt(g,fmtDb(d,0)+(d===0?' dBFS':''),padL-6,Y(d),'right');}
   // right ruler: dB above ceiling
   g.fillStyle='rgba(255,79,139,.08)';g.fillRect(w-padR,Y(topDb),padR,Y(ceilDb)-Y(topDb));
@@ -352,6 +352,10 @@ function curve(g,x0,y0,w,h,p,o){const pl=x0+(o.small?26:40),pr=8,pt=y0+(o.small?
   if(o.st.pin>.02){const x=X(pind);g.strokeStyle=C.shave;g.lineWidth=2;g.beginPath();g.moveTo(x,Yc(pind));g.lineTo(x,Yc(poutd));g.stroke();g.lineWidth=1;
     if(sh>.1)tag(g,x-6,(Yc(pind)+Yc(poutd))/2,fmtDb(-sh)+(o.small?'':' dB'),C.shave,SH,'right');}
   if(!o.small)tag(g,x0+w-pr-2,Yc(S.ceiling)+12,'CEIL '+fmtDb(S.ceiling),C.ceil,CE,'right');
+  if(!o.small){const kd=lin2db(E.s),kx=X(kd),ky=Yc(kd),hard=S.mode==='hard';
+    GEO.b1={ceilY:[Yc(S.ceiling)],dbAt:y=>R1-(y-pt)*(R1-R0)/(y0+h-pt-pb),knee:[kx,ky],dbAtX:x=>R0+(x-pl)*(R1-R0)/(x0+w-pl-pr)};
+    g.lineWidth=2;g.strokeStyle=C.ceil;g.fillStyle=hard?C.screen:C.ceil;g.beginPath();g.arc(kx,ky,6,0,7);g.fill();g.stroke();g.lineWidth=1;
+    tag(g,kx-10,ky+16,hard?'KNEE · HARD':'KNEE '+Math.round(S.knee*100)+'% · '+fmtDb(kd),'#1b2430',C.ceil,'right');}
   if(!o.small)tag(g,pl+4,pt+10,`IN ${fmtDb(pind)} → OUT ${fmtDb(poutd)} dBFS`,'#1b2430',C.text,'left');
 }
 const st1={pin:0},st2={pin:0},st3={pin:0};
@@ -389,6 +393,17 @@ function drawMeter(p,now){  const ah=document.querySelector('.panes > div:not([h
   mg.fillStyle=C.shave;mg.fillRect(bx,mt,20,MY(a2live)-mt);mg.fillStyle=C.text;mg.fillRect(bx-2,Math.round(MY(a2hold)),24,2);
   txt(mg,fmtDb(-a2hold),m.w/2,m.h-18,'center','middle',C.shave,13);txt(mg,'HOLD dB',m.w/2,m.h-5,'center','middle',C.label,8);
 }
+const GEO={};
+function makeDraggable(id,key){const cv=$(id);let mode=null;
+  const pos=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top];};
+  const hit=(x,y)=>{const G=GEO[key];if(!G)return null;if(G.knee&&Math.hypot(x-G.knee[0],y-G.knee[1])<12)return'knee';if(G.ceilY.some(cy=>Math.abs(y-cy)<9))return'ceil';return null;};
+  cv.addEventListener('pointermove',e=>{const[x,y]=pos(e),G=GEO[key];
+    if(mode==='ceil'){set('ceiling',Math.min(0,Math.max(-18,Math.round(G.dbAt(y)*10)/10)));return;}
+    if(mode==='knee'){const sd=Math.min(S.ceiling-.2,G.dbAtX(x)),kk=Math.min(1,Math.max(.05,1-db2lin(sd)/E.c));if(S.mode!=='soft')S.mode='soft';set('knee',Math.round(kk*100)/100);return;}
+    const h=hit(x,y);cv.style.cursor=h==='knee'?'ew-resize':h==='ceil'?'ns-resize':'default';});
+  cv.addEventListener('pointerdown',e=>{const[x,y]=pos(e);mode=hit(x,y);if(mode){cv.setPointerCapture(e.pointerId);e.preventDefault();}});
+  cv.addEventListener('pointerup',()=>{mode=null;});cv.addEventListener('pointercancel',()=>{mode=null;});}
+makeDraggable('a2','a2');makeDraggable('a1','a1');makeDraggable('b1','b1');
 const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');let last=performance.now();
 function currentHitIndex(p){let idx=hits.length-1;for(let i=0;i<hits.length;i++){if(hits[i].t<=p)idx=i;else break;}return idx;}
 let view='top',lastT=0;
