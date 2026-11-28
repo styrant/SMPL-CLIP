@@ -111,6 +111,10 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 <style>
 .vgrid{display:grid; gap:40px}
 [hidden]{display:none!important}
+.plug-head{display:grid; grid-template-columns:1fr auto 1fr; align-items:center}
+.plug-head .logo{grid-column:2; grid-row:1}
+.plug-head .viewsw{grid-column:3; grid-row:1; justify-self:end}
+@media (max-width:520px){.plug-head{grid-template-columns:1fr} .plug-head .logo{grid-column:1; justify-self:center} .plug-head .viewsw{grid-column:1; grid-row:2; justify-self:center}}
 .mbx,.mbro{transition:opacity .18s ease}
 .mbx.off,.mbro.off{opacity:0; visibility:hidden; pointer-events:none}
 .mbro.na{opacity:.3}
@@ -140,7 +144,7 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 <section class="draft" style="border-top:0;margin-top:0;padding-top:0">
 <div class="plug">
   <div class="plug-head"><span class="logo">SMPL<b>·</b>CLIP</span>
-    <div class="seg" role="group" aria-label="Display view" style="margin-left:8px">
+    <div class="seg viewsw" role="group" aria-label="Display view">
       <button type="button" id="v-top" aria-pressed="true">TOP</button>
       <button type="button" id="v-tb" aria-pressed="false">TOP/BOTTOM</button>
       <button type="button" id="v-curve" aria-pressed="false">CURVE</button>
