@@ -181,7 +181,7 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 </style>
 <div class="plug">
   <div class="plug-head">
-    <span class="hdr-left"><button type="button" class="gear" id="view-btn" aria-expanded="false" aria-controls="view-panel">SETTINGS ▾</button><span class="hdr-info" id="hdr-info">LATENCY 0 ms · OS 1×</span></span>
+    <span class="hdr-left"><button type="button" class="gear" id="view-btn" aria-expanded="false" aria-controls="view-panel">SETTINGS ▾</button></span>
     <span class="logo">SMPL<b>·</b>CLIP</span>
     <div class="seg viewsw" role="group" aria-label="Display view">
       <button type="button" id="v-top" aria-pressed="true">LVL</button>
@@ -409,7 +409,6 @@ $('delta').addEventListener('click',()=>{S.bypass=false;set('delta',!S.delta);})
 $('bypass').addEventListener('click',()=>{S.delta=false;set('bypass',!S.bypass);});
 const fmtHz=f=>f>=1000?(f/1000).toFixed(f>=10000?0:1)+' kHz':Math.round(f)+' Hz';
 function syncUI(){
-  const hi=$('hdr-info');if(hi)hi.textContent=`LATENCY ${(E.latency||0).toFixed(2)} ms · OS ${S.os===1?'OFF':S.os+'×'}`;
   if(S.edit===1&&S.bands===2)S.edit='master';
   knobs.forEach(({el,k})=>{const T=tk(k),P=PARAMS[k],f=(T[k]-P.min)/(P.max-P.min),a=A0+f*SPAN,band=T!==S;
     el.querySelector('.k-arc').setAttribute('d',f>0.002?arc(A0,a,26):'');
