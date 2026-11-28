@@ -71,7 +71,7 @@ h2{font-size:clamp(26px,4vw,34px)}
 .sublabel{font:500 10px var(--f-mono); letter-spacing:.14em; color:var(--p-label); text-transform:uppercase; padding:8px 14px 0; display:flex; gap:10px; align-items:center}
 .sublabel .seg{margin-left:auto}
 
-.controls{display:flex; flex-wrap:wrap; align-items:flex-end; gap:16px 26px; padding:6px 20px 18px}
+.controls{display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-evenly; gap:16px 26px; padding:6px 20px 18px}
 .knob{display:grid; justify-items:center; gap:2px; cursor:ns-resize; touch-action:none; user-select:none; border-radius:8px; padding:2px 4px}
 .knob svg{display:block}
 .k-track{fill:none; stroke:#10151c; stroke-width:5; stroke-linecap:round}
@@ -230,8 +230,7 @@ function buildControls(prefix){
     <svg viewBox="0 0 64 64" width="58" height="58" aria-hidden="true"><path class="k-track" d="${arc(A0,A0+SPAN,26)}"/><path class="k-arc" stroke="${PARAMS[k].color}"/><circle class="k-cap" cx="32" cy="32" r="18"/><line class="k-ptr" x1="32" y1="16" x2="32" y2="24"/></svg>
     <span class="k-label">${PARAMS[k].label}</span><span class="k-val"></span></div>`).join('')+
     `<div class="ctl-group"><span class="ctl-label">CHARACTER</span><div class="seg" role="group" aria-label="Clip character"><button type="button" id="${prefix}-hard">HARD</button><button type="button" id="${prefix}-soft">SOFT</button></div></div>
-     <div class="ctl-group"><span class="ctl-label">MONITOR</span><button type="button" class="delta" id="${prefix}-delta" aria-pressed="false">Δ DELTA</button></div>
-     <span class="hint">Drag knobs up and down. Shift for fine. Double-click to reset.</span>`;
+     <div class="ctl-group"><span class="ctl-label">MONITOR</span><button type="button" class="delta" id="${prefix}-delta" aria-pressed="false">Δ DELTA</button></div>`;
   Object.keys(PARAMS).forEach(k=>{const el=document.getElementById(`${prefix}-k-${k}`),P=PARAMS[k];knobs.push({el,k});
     let sy=0,sv=0;
     el.addEventListener('pointerdown',e=>{el.setPointerCapture(e.pointerId);sy=e.clientY;sv=S[k];e.preventDefault();el.focus();});
