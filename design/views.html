@@ -180,10 +180,15 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 .vp-row{display:grid; gap:6px; align-content:start}
 .vp-row.full{grid-column:1/-1}
 .viewpanel{width:min(600px,calc(100% - 24px)); padding:10px 12px; row-gap:8px; column-gap:14px;
-  background:color-mix(in srgb, var(--p-face) 72%, transparent); -webkit-backdrop-filter:blur(1.5px); backdrop-filter:blur(1.5px)}
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"), color-mix(in srgb, var(--p-face) 52%, transparent);
+  -webkit-backdrop-filter:blur(22px) saturate(170%); backdrop-filter:blur(22px) saturate(170%);
+  border:1px solid rgba(255,255,255,.14); border-radius:12px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10), inset 0 0 0 1px rgba(255,255,255,.03), 0 20px 50px -18px rgba(0,0,0,.55)}
+.plug.lightgui .viewpanel{border-color:rgba(0,0,0,.12); box-shadow:inset 0 1px 0 rgba(255,255,255,.5), 0 20px 50px -18px rgba(0,0,0,.35)}
 .vp-row{gap:4px}
 .vp-row .ctl-label{font-size:9px}
-.vp-row .seg{background:color-mix(in srgb, var(--p-bezel) 80%, transparent)}
+.vp-row .seg{background:color-mix(in srgb, var(--p-bezel) 55%, transparent); box-shadow:inset 0 0 0 1px rgba(255,255,255,.05)}
+.vp-row .seg button[aria-pressed="true"]{background:color-mix(in srgb, var(--p-text) 22%, transparent); color:var(--p-text)}
 .vp-row .seg button{padding-top:4px; padding-bottom:4px; font-size:10px}
 .vp-row.solo{grid-column:1/-1} .vp-row.solo .seg{width:calc(50% - 10px)}
 @media (max-width:700px){.vp-row.solo .seg{width:100%}}
