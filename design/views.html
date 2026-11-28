@@ -207,7 +207,12 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
 .tonerow{display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px 16px; padding:10px 20px 0; border-bottom:1px solid var(--p-bezel); padding-bottom:8px}
 .tnx{display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px 16px; transition:opacity .18s ease}
 .tnx.off{opacity:.38}
-.tk .knob{width:74px} .tk .knob svg{width:44px; height:44px}
+.tgrp{display:grid; justify-items:center; gap:4px; background:color-mix(in srgb, var(--p-face) 55%, transparent); border-radius:6px; padding:6px 6px 4px}
+.tk .knob{width:62px} .tk .knob .k-val{white-space:nowrap; font-size:11px; padding:0}
+.tk{gap:0}
+#tp-tone .tnx{gap:10px; flex-wrap:nowrap; align-items:stretch}
+#tp-tone .tnx > .delta{align-self:center}
+@media (max-width:820px){#tp-tone .tnx{flex-wrap:wrap}} .tk .knob svg{width:44px; height:44px}
 .lower{border-top:1px solid var(--p-bezel)}
 .tabs{display:flex; gap:2px; padding:8px 16px 0}
 .tabs button{font:500 11px var(--f-mono); letter-spacing:.12em; color:var(--p-label); background:transparent; border:1px solid transparent; border-bottom:0; border-radius:6px 6px 0 0; padding:7px 14px; cursor:pointer; display:inline-flex; align-items:center; gap:7px}
@@ -302,8 +307,9 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
           <div class="ctl-group"><span class="ctl-label">CEILING → OUTPUT</span><button type="button" class="delta" id="link" aria-pressed="false">LINK</button></div>
         </div>
         <div class="tabpane" id="tp-tone" role="tabpanel" hidden>
-          <span class="tnx off"><div class="seg" role="group" aria-label="Tone band"><button type="button" id="t-0">LOW SHELF</button><button type="button" id="t-1">MID BELL</button><button type="button" id="t-2">HIGH SHELF</button></div>
-          <div class="kgrp tk" id="kg-tone"></div>
+          <span class="tnx off"><div class="tgrp"><span class="ctl-label">LOW SHELF</span><div class="kgrp tk" id="kg-tone-0"></div></div>
+          <div class="tgrp"><span class="ctl-label">MID BELL</span><div class="kgrp tk" id="kg-tone-1"></div></div>
+          <div class="tgrp"><span class="ctl-label">HIGH SHELF</span><div class="kgrp tk" id="kg-tone-2"></div></div>
           <button type="button" class="delta" id="tone-reset">FLAT</button></span>
         </div>
         <div class="tabpane" id="tp-mb" role="tabpanel" hidden>
@@ -543,30 +549,30 @@ function knob(root,k,scope){const P=PARAMS[k],band=scope==='band',T=()=>band?S.b
 }
 ['drive','ceiling','knee'].forEach(k=>knob($('kg-main'),k));['drive','ceiling','knee'].forEach(k=>knob($('kg-band'),k,'band'));knob($('kg-out'),'output');
 /* tone knobs: map knob position 0..1 to the selected band's own range */
-const TK={
-  f:{label:'FREQ',get:()=>{const t=TONE_SPEC[S.tone.sel];return Math.log(S.tone.b[S.tone.sel].f/t.fMin)/Math.log(t.fMax/t.fMin);},
-     set:u=>{const t=TONE_SPEC[S.tone.sel];S.tone.b[S.tone.sel].f=Math.round(t.fMin*Math.pow(t.fMax/t.fMin,u));},fmt:()=>fmtHz(S.tone.b[S.tone.sel].f),
-     parse:v=>{const t=TONE_SPEC[S.tone.sel],n=parseFloat(v)*(/k/i.test(v)?1000:1);if(!isNaN(n))S.tone.b[S.tone.sel].f=Math.min(t.fMax,Math.max(t.fMin,n));}},
-  g:{label:'GAIN',get:()=>(S.tone.b[S.tone.sel].g+18)/36,set:u=>{S.tone.b[S.tone.sel].g=Math.round((u*36-18)*10)/10;},fmt:()=>fmtDb(S.tone.b[S.tone.sel].g)+' dB',
-     parse:v=>{const n=parseFloat(v.replace('−','-'));if(!isNaN(n))S.tone.b[S.tone.sel].g=Math.max(-18,Math.min(18,n));}},
-  q:{label:'Q',get:()=>{const t=TONE_SPEC[S.tone.sel];return Math.log(S.tone.b[S.tone.sel].q/t.qMin)/Math.log(t.qMax/t.qMin);},
-     set:u=>{const t=TONE_SPEC[S.tone.sel];S.tone.b[S.tone.sel].q=Math.round(t.qMin*Math.pow(t.qMax/t.qMin,u)*100)/100;},fmt:()=>S.tone.b[S.tone.sel].q.toFixed(2),
-     parse:v=>{const t=TONE_SPEC[S.tone.sel],n=parseFloat(v);if(!isNaN(n))S.tone.b[S.tone.sel].q=Math.min(t.qMax,Math.max(t.qMin,n));}}};
+/* tone knobs: one FREQ/GAIN/Q set per EQ point, each mapped to that point's own range */
+const mkTK=j=>({
+  f:{label:'FREQ',get:()=>{const t=TONE_SPEC[j];return Math.log(S.tone.b[j].f/t.fMin)/Math.log(t.fMax/t.fMin);},
+     set:u=>{const t=TONE_SPEC[j];S.tone.b[j].f=Math.round(t.fMin*Math.pow(t.fMax/t.fMin,u));},fmt:()=>fmtHz(S.tone.b[j].f),
+     parse:v=>{const t=TONE_SPEC[j],n=parseFloat(v)*(/k/i.test(v)?1000:1);if(!isNaN(n))S.tone.b[j].f=Math.min(t.fMax,Math.max(t.fMin,n));}},
+  g:{label:'GAIN',get:()=>(S.tone.b[j].g+18)/36,set:u=>{S.tone.b[j].g=Math.round((u*36-18)*10)/10;},fmt:()=>fmtDb(S.tone.b[j].g)+' dB',
+     parse:v=>{const n=parseFloat(v.replace('−','-'));if(!isNaN(n))S.tone.b[j].g=Math.max(-18,Math.min(18,n));}},
+  q:{label:'Q',get:()=>{const t=TONE_SPEC[j];return Math.log(S.tone.b[j].q/t.qMin)/Math.log(t.qMax/t.qMin);},
+     set:u=>{const t=TONE_SPEC[j];S.tone.b[j].q=Math.round(t.qMin*Math.pow(t.qMax/t.qMin,u)*100)/100;},fmt:()=>S.tone.b[j].q.toFixed(2),
+     parse:v=>{const t=TONE_SPEC[j],n=parseFloat(v);if(!isNaN(n))S.tone.b[j].q=Math.min(t.qMax,Math.max(t.qMin,n));}}});
 const toneKnobs=[];
-Object.keys(TK).forEach(key=>{const T=TK[key],root=$('kg-tone');
-  root.insertAdjacentHTML('beforeend',`<div class="knob" id="tk-${key}" tabindex="0" role="slider" aria-label="tone ${T.label.toLowerCase()}" aria-valuemin="0" aria-valuemax="1">
-    <svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true"><path class="k-track" d="${arc(A0,A0+SPAN,26)}"/><path class="k-arc" stroke="#dfe6ef"/><circle class="k-cap" cx="32" cy="32" r="18"/><line class="k-ptr" x1="32" y1="16" x2="32" y2="24"/></svg>
+[0,1,2].forEach(j=>{const TKj=mkTK(j);Object.keys(TKj).forEach(key=>{const T=TKj[key],root=$('kg-tone-'+j),id=`tk-${j}-${key}`;
+  root.insertAdjacentHTML('beforeend',`<div class="knob" id="${id}" tabindex="0" role="slider" aria-label="${TONE_SPEC[j].name.toLowerCase()} ${T.label.toLowerCase()}" aria-valuemin="0" aria-valuemax="1">
+    <svg viewBox="0 0 64 64" width="40" height="40" aria-hidden="true"><path class="k-track" d="${arc(A0,A0+SPAN,26)}"/><path class="k-arc" stroke="#dfe6ef"/><circle class="k-cap" cx="32" cy="32" r="18"/><line class="k-ptr" x1="32" y1="16" x2="32" y2="24"/></svg>
     <span class="k-label">${T.label}</span><span class="k-val" title="Click to type a value"></span></div>`);
-  const el=$('tk-'+key),val=el.querySelector('.k-val');toneKnobs.push({el,key});let sy=0,sv=0;
-  const put=u=>{T.set(Math.min(1,Math.max(0,u)));syncUI();processSoon();};
+  const el=$(id),val=el.querySelector('.k-val');toneKnobs.push({el,key,T});let sy=0,sv=0;
+  const put=u=>{T.set(Math.min(1,Math.max(0,u)));S.tone.sel=j;syncUI();processSoon();};
   el.addEventListener('pointerdown',e=>{if(e.target===val||e.target.classList.contains('k-edit'))return;el.setPointerCapture(e.pointerId);sy=e.clientY;sv=T.get();e.preventDefault();el.focus();});
   el.addEventListener('pointermove',e=>{if(!el.hasPointerCapture(e.pointerId))return;put(sv+(sy-e.clientY)/(e.shiftKey?900:220));});
-  el.addEventListener('dblclick',e=>{if(e.target===val)return;const d=TONE_SPEC[S.tone.sel].def;S.tone.b[S.tone.sel][key]=d[key];syncUI();processSoon();});
+  el.addEventListener('dblclick',e=>{if(e.target===val)return;S.tone.b[j][key]=TONE_SPEC[j].def[key];syncUI();processSoon();});
   el.addEventListener('keydown',e=>{if(e.target!==el)return;let d=0;if(e.key==='ArrowUp'||e.key==='ArrowRight')d=1;if(e.key==='ArrowDown'||e.key==='ArrowLeft')d=-1;if(!d)return;e.preventDefault();put(T.get()+d/(e.shiftKey?240:48));});
-  val.addEventListener('click',()=>{const inp=document.createElement('input');inp.className='k-edit';inp.id='tedit-'+key;inp.value=val.textContent;val.replaceWith(inp);inp.focus();inp.select();let done=false;
+  val.addEventListener('click',()=>{const inp=document.createElement('input');inp.className='k-edit';inp.id='tedit-'+id;inp.value=val.textContent;val.replaceWith(inp);inp.focus();inp.select();let done=false;
     const commit=ok=>{if(done)return;done=true;if(ok)T.parse(inp.value.trim());inp.replaceWith(val);syncUI();processSoon();};
-    inp.addEventListener('keydown',e=>{if(e.key==='Enter')commit(true);if(e.key==='Escape')commit(false);});inp.addEventListener('blur',()=>commit(true));});});
-[0,1,2].forEach(j=>$('t-'+j).addEventListener('click',()=>{S.tone.sel=j;syncUI();}));
+    inp.addEventListener('keydown',e=>{if(e.key==='Enter')commit(true);if(e.key==='Escape')commit(false);});inp.addEventListener('blur',()=>commit(true));});});});
 $('tone-on').addEventListener('click',()=>{S.tone.on=!S.tone.on;syncUI();processSoon();});
 $('tone-reset').addEventListener('click',()=>{S.tone.b.forEach(b=>b.g=0);syncUI();processSoon();});
 $('mb-on').addEventListener('click',()=>set('mb',!S.mb));
@@ -579,9 +585,9 @@ $('bypass').addEventListener('click',()=>{S.delta=false;set('bypass',!S.bypass);
 const fmtHz=f=>f>=1000?(f/1000).toFixed(f>=10000?0:1)+' kHz':Math.round(f)+' Hz';
 function syncUI(){
   if(typeof syncListen==='function')syncListen();
-  if(typeof toneKnobs!=='undefined'){toneKnobs.forEach(({el,key})=>{const T=TK[key],u=T.get(),a=A0+u*SPAN;el.querySelector('.k-arc').setAttribute('d',u>0.002?arc(A0,a,26):'');
+  if(typeof toneKnobs!=='undefined'){toneKnobs.forEach(({el,key,T})=>{const u=T.get(),a=A0+u*SPAN;el.querySelector('.k-arc').setAttribute('d',u>0.002?arc(A0,a,26):'');
       el.querySelector('.k-ptr').setAttribute('transform',`rotate(${(a*180/Math.PI).toFixed(1)} 32 32)`);const v=el.querySelector('.k-val');if(v)v.textContent=T.fmt();el.setAttribute('aria-valuenow',u.toFixed(3));el.setAttribute('aria-valuetext',T.fmt());});
-    [0,1,2].forEach(j=>$('t-'+j).setAttribute('aria-pressed',S.tone.sel===j));$('tone-on').setAttribute('aria-pressed',S.tone.on);
+$('tone-on').setAttribute('aria-pressed',S.tone.on);
     document.querySelectorAll('.tnx').forEach(e=>e.classList.toggle('off',!S.tone.on));}
   if(S.edit===1&&S.bands===2)S.edit=0;
   knobs.forEach(({el,k,band,T:Tf})=>{const T=Tf(),P=PARAMS[k],f=(T[k]-P.min)/(P.max-P.min),a=A0+f*SPAN;

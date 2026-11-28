@@ -21,7 +21,9 @@ juce_add_plugin(SMPLCLIP
 
 target_sources(SMPLCLIP PRIVATE
     Source/PluginProcessor.cpp
-    Source/PluginEditor.cpp)
+    Source/PluginEditor.cpp
+    Source/Engine.cpp
+    Source/Views.cpp)
 
 target_compile_definitions(SMPLCLIP PUBLIC
     JUCE_WEB_BROWSER=0
@@ -33,7 +35,21 @@ target_link_libraries(SMPLCLIP
     PRIVATE
         juce::juce_audio_utils
         juce::juce_dsp
+        juce::juce_opengl
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
+
+# Offline DSP tests (run: plugin/build/SMPLCLIP_Tests_artefacts/Release/SMPLCLIP_Tests)
+juce_add_console_app(SMPLCLIP_Tests PRODUCT_NAME "SMPLCLIP_Tests")
+target_sources(SMPLCLIP_Tests PRIVATE Source/Engine.cpp Tests/EngineTests.cpp)
+target_include_directories(SMPLCLIP_Tests PRIVATE Source)
+target_compile_definitions(SMPLCLIP_Tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(SMPLCLIP_Tests PRIVATE juce::juce_dsp juce::juce_audio_basics PUBLIC juce::juce_recommended_config_flags)
+
+# Minimal VST3 host used to smoke-test the built plugin (load, process, state, editor screenshot)
+juce_add_console_app(SMPLCLIP_HostCheck PRODUCT_NAME "SMPLCLIP_HostCheck")
+target_sources(SMPLCLIP_HostCheck PRIVATE Tests/HostCheck.cpp)
+target_compile_definitions(SMPLCLIP_HostCheck PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(SMPLCLIP_HostCheck PRIVATE juce::juce_audio_processors juce::juce_gui_basics PUBLIC juce::juce_recommended_config_flags)
