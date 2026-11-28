@@ -131,7 +131,7 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
   <span class="eyebrow">Plugin concept · UI draft v2</span>
   <h1>One clipper, three ways to read the cut</h1>
   <p class="lede">The scope and the curve are now one plugin. A switch in the header changes the view. The knobs, ceiling and readouts stay put.</p>
-  <p>TOP draws the waveform on a dB scale, so every cut can be read against the ruler. TOP/BOTTOM shows the full waveform, both polarities, at linear scale. CURVE shows the transfer curve full size, with a map of dB cut across one bar.</p>
+  <p>TOP draws the waveform on a dB scale, so every cut can be read against the ruler. TOP/BOTTOM shows the full waveform, both polarities, at linear scale. CURVE shows the transfer curve full size. The CUT meter on the right stays visible in every view.</p>
 </header>
 <section class="draft" style="border-top:0;margin-top:0;padding-top:0">
 <div class="plug">
@@ -147,9 +147,9 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
       <div class="ro"><span class="l">Peak cut · 1 s</span><span class="v sh" id="r-peak">—</span></div>
       <div class="ro"><span class="l">Ceiling</span><span class="v ce" id="r-ceil">—</span></div>
     </div>
-    <div id="pane-top" class="side"><canvas id="a2" aria-label="Top view: dB envelope"></canvas><div class="meterwrap"><canvas id="a2m" aria-label="Cut meter"></canvas></div></div>
+    <div class="side"><div class="panes"><div id="pane-top"><canvas id="a2" aria-label="Top view: dB envelope"></canvas></div>
     <div id="pane-tb" hidden><canvas id="a1" aria-label="Top and bottom view: linear waveform"></canvas></div>
-    <div id="pane-curve" hidden><canvas id="b1" aria-label="Curve view"></canvas><canvas id="b1m" aria-label="Map of dB cut over one bar" style="border-top:1px solid #182029"></canvas></div>
+    <div id="pane-curve" hidden><canvas id="b1" aria-label="Curve view"></canvas></div></div><div class="meterwrap"><canvas id="a2m" aria-label="Cut meter"></canvas></div></div>
   </div>
   <div class="controls" id="m-ctl"></div>
 </div>
@@ -308,14 +308,7 @@ function drawA2(p,now){const {g,w,h}=fit($('a2'),w=>Math.max(260,Math.min(340,w*
   hline(g,padL,w-padR,Y(ceilDb),C.ceil,[5,4]);if(S.mode==='soft'&&E.s>.01){hline(g,padL,ph,Y(lin2db(E.s)),'rgba(255,181,71,.4)',[2,4]);txt(g,'KNEE '+fmtDb(lin2db(E.s)),padL+6,Y(lin2db(E.s))+9,'left','middle','rgba(255,181,71,.8)',9);}
   tag(g,w-padR-4,Y(ceilDb)+10,'CEIL '+fmtDb(ceilDb),C.ceil,CE,'right');
   hitsInWindow(p,WIN,(hh,age)=>{if(hh.shave<.15)return;const x=ph-age/(r.bpp*BIN);if(x<padL+30)return;tag(g,x,Math.max(pt+2,Y(lin2db(hh.pin))-11),fmtDb(-hh.shave),C.shave,SH,'center');});
-  // meter
-  const m=fit($('a2m'),()=>h);let live=0;for(let j=0;j<SR*0.03;j+=4){const i=mod(Math.floor(p)-j,LEN),a=Math.abs(inp[i]);if(a>1e-4)live=Math.max(live,lin2db(a)-lin2db(Math.abs(out[i])));}
-  a2live=Math.max(live,a2live-0.6);if(a2live>=a2hold||now-a2holdT>2000){a2hold=a2live;a2holdT=now;}
-  const mg=m.g,mt=30,mb=m.h-34,MX=18,MY=d=>mt+Math.min(d,MX)/MX*(mb-mt),bx=m.w/2-10;
-  txt(mg,'CUT',m.w/2,14,'center','middle',C.label,9);mg.fillStyle='#151c25';mg.fillRect(bx,mt,20,mb-mt);
-  for(let d=0;d<=MX;d+=3){txt(mg,d?'−'+d:'0',bx-5,MY(d),'right','middle',C.label,9);mg.fillStyle=C.grid;mg.fillRect(bx,Math.round(MY(d)),20,1);}
-  mg.fillStyle=C.shave;mg.fillRect(bx,mt,20,MY(a2live)-mt);mg.fillStyle=C.text;mg.fillRect(bx-2,Math.round(MY(a2hold)),24,2);
-  txt(mg,fmtDb(-a2hold),m.w/2,m.h-18,'center','middle',C.shave,13);txt(mg,'HOLD dB',m.w/2,m.h-5,'center','middle',C.label,8);
+
 }
 /* A3 */
 function drawA3(p){const {g,w,h}=fit($('a3'),w=>Math.max(300,Math.min(380,w*.46)));
@@ -360,12 +353,7 @@ function curve(g,x0,y0,w,h,p,o){const pl=x0+(o.small?26:40),pr=8,pt=y0+(o.small?
 }
 const st1={pin:0},st2={pin:0},st3={pin:0};
 function drawB1(p){const {g,w,h}=fit($('b1'),w=>Math.max(280,Math.min(400,w*.5)));curve(g,0,0,w,h,p,{st:st1});
-  const m=fit($('b1m'),()=>110),mg=m.g,pl=40,pr=10,top=12,bot=m.h-18,MX=18,Yd=d=>top+Math.min(d,MX)/MX*(bot-top),n=m.w-pl-pr,bpp=NB/n;
-  [0,6,12,18].forEach(d=>{hline(mg,pl,m.w-pr,Yd(d),d?C.grid:C.gridHi);txt(mg,d?'−'+d:'0 dB',pl-6,Yd(d),'right');});
-  mg.fillStyle=C.shave;for(let x=0;x<n;x++){let s=0;for(let b=Math.floor(x*bpp);b<=Math.floor((x+1)*bpp)&&b<NB;b++)s=Math.max(s,bSh[b]);if(s>.05)mg.fillRect(pl+x,top,1,Yd(s)-top);}
-  hits.forEach(hh=>{if(hh.shave>.3&&hh.type!=='HAT')txt(mg,fmtDb(-hh.shave),pl+hh.t/LEN*n+12,Math.min(bot-8,Yd(hh.shave)+7),'left','middle',C.text,9);});
-  for(let s=0;s<4;s++)txt(mg,String(s+1),pl+s/4*n+2,bot+4,'left','top',C.label,9);
-  mg.fillStyle=C.ceil;mg.fillRect(pl+mod(p,LEN)/LEN*n,top,1.5,bot-top);}
+}
 function drawB2(p,cur){const cv=$('b2');const {g,w,h}=fit(cv,w=>Math.max(260,Math.min(360,w*.95)));curve(g,0,0,w,h,p,{st:st2});
   const s=fit($('b2s'),()=>window.innerWidth<=640?220:h),sg=s.g,pl=58,pr=16,pt=34,pb=34,MX=18,X=d=>pl+Math.min(d,MX)/MX*(s.w-pl-pr);
   txt(sg,'CUT PER HIT · dB',pl,14,'left','middle',C.label,9);
@@ -390,6 +378,14 @@ function drawB3(p){const {g,w,h}=fit($('b3'),w=>Math.max(280,Math.min(340,w*.42)
   const lx=o.padL;[0,3,6,9,12].forEach((d,i)=>{const x=lx+i*34;g.fillStyle=d?heat(d):'#151c25';g.fillRect(x,y+sh+4,10,6);txt(g,d?'−'+d+(d===12?'+':''):'0',x+13,y+sh+7,'left','middle',C.label,8);});
 }
 const $=id=>document.getElementById(id);
+function drawMeter(p,now){  const ah=document.querySelector('.panes > div:not([hidden]) canvas').getBoundingClientRect().height||300;const m=fit($('a2m'),()=>ah);let live=0;for(let j=0;j<SR*0.03;j+=4){const i=mod(Math.floor(p)-j,LEN),a=Math.abs(inp[i]);if(a>1e-4)live=Math.max(live,lin2db(a)-lin2db(Math.abs(out[i])));}
+  a2live=Math.max(live,a2live-0.6);if(a2live>=a2hold||now-a2holdT>2000){a2hold=a2live;a2holdT=now;}
+  const mg=m.g,mt=30,mb=m.h-34,MX=18,MY=d=>mt+Math.min(d,MX)/MX*(mb-mt),bx=m.w/2-10;
+  txt(mg,'CUT',m.w/2,14,'center','middle',C.label,9);mg.fillStyle='#151c25';mg.fillRect(bx,mt,20,mb-mt);
+  for(let d=0;d<=MX;d+=3){txt(mg,d?'−'+d:'0',bx-5,MY(d),'right','middle',C.label,9);mg.fillStyle=C.grid;mg.fillRect(bx,Math.round(MY(d)),20,1);}
+  mg.fillStyle=C.shave;mg.fillRect(bx,mt,20,MY(a2live)-mt);mg.fillStyle=C.text;mg.fillRect(bx-2,Math.round(MY(a2hold)),24,2);
+  txt(mg,fmtDb(-a2hold),m.w/2,m.h-18,'center','middle',C.shave,13);txt(mg,'HOLD dB',m.w/2,m.h-5,'center','middle',C.label,8);
+}
 const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');let last=performance.now();
 function currentHitIndex(p){let idx=hits.length-1;for(let i=0;i<hits.length;i++){if(hits[i].t<=p)idx=i;else break;}return idx;}
 let view='top',lastT=0;
@@ -398,7 +394,7 @@ let view='top',lastT=0;
 function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;
   if(playing)posSec=mod(ac.currentTime-t0+off,2);else if(!reduce.matches)posSec=mod(posSec+dt,2);
   const p=posSec*SR,cur=currentHitIndex(p);
-  if(view==='top')drawA2(p,now);else if(view==='tb')drawA1(p);else drawB1(p);
+  if(view==='top')drawA2(p,now);else if(view==='tb')drawA1(p);else drawB1(p);drawMeter(p,now);
   if(now-lastT>120){lastT=now;let pk=0;hits.forEach(x=>{if(mod(p-x.pidx,LEN)<SR)pk=Math.max(pk,x.shave);});
     $('r-peak').innerHTML=fmtDb(-pk)+'<small>dB</small>';$('r-ceil').innerHTML=fmtDb(S.ceiling)+'<small>dBFS</small>';}requestAnimationFrame(frame);}
 process();syncUI();requestAnimationFrame(frame);
