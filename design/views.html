@@ -147,7 +147,7 @@ td:first-child{font-family:var(--f-display); font-weight:600; white-space:nowrap
       <div class="ro"><span class="l">Peak cut · 1 s</span><span class="v sh" id="r-peak">—</span></div>
       <div class="ro"><span class="l">Ceiling</span><span class="v ce" id="r-ceil">—</span></div>
       <div class="ro mbro" hidden><span class="l">Low cut</span><span class="v sh" id="r-b0">—</span></div>
-      <div class="ro mbro" hidden><span class="l">Mid cut</span><span class="v sh" id="r-b1">—</span></div>
+      <div class="ro mbro" data-b="mid" hidden><span class="l">Mid cut</span><span class="v sh" id="r-b1">—</span></div>
       <div class="ro mbro" hidden><span class="l">High cut</span><span class="v sh" id="r-b2">—</span></div>
       <div class="ro mbro" hidden><span class="l">Final stage</span><span class="v sh" id="r-b3">—</span></div>
     </div>
@@ -182,7 +182,7 @@ for(let i=0;i<LEN;i++)dry[i]+=Math.sin(2*Math.PI*55*i/SR)*0.1;
 {let pk=0;for(let i=0;i<LEN;i++)pk=Math.max(pk,Math.abs(dry[i]));const g=0.89/pk;for(let i=0;i<LEN;i++)dry[i]*=g;}
 hits.sort((a,b)=>a.t-b.t);
 
-const S={drive:6,ceiling:-6,knee:0.5,mode:'soft',delta:false,mb:false,slope:6};
+const S={drive:6,ceiling:-6,knee:0.5,mode:'soft',delta:false,mb:false,slope:6,bands:3};
 const XO=[150,2500];
 /* crossovers. Each returns [lo,hi] with lo+hi = input (6 dB) or an allpass of it (12/24 dB) */
 function onePole(f){const a=Math.exp(-2*Math.PI*f/SR);let y=0;return x=>(y=(1-a)*x+a*y);}
@@ -215,9 +215,9 @@ function process(){
   let pk=0,pd=0;
   bandSh.forEach(a=>a.fill(0));
   let mb=null;
-  if(S.mb){mb=new Float32Array(LEN);const x1=xover(XO[0],S.slope),x2=xover(XO[1],S.slope),ap=S.slope===6?null:xover(XO[1],S.slope);
+  if(S.mb){mb=new Float32Array(LEN);const x1=xover(XO[0],S.slope),x2=xover(XO[1],S.slope),ap=(S.slope===6||S.bands===2)?null:xover(XO[1],S.slope);
     const bi=[0,0,0,0].map(()=>new Float32Array(NB)),bo=[0,0,0,0].map(()=>new Float32Array(NB));
-    for(let pass=0;pass<2;pass++)for(let i=0;i<LEN;i++){const x=dry[i]*g;let[lo,rest]=x1(x);const[mi,hi]=x2(rest);if(ap){const q=ap(lo);lo=q[0]+q[1];}
+    for(let pass=0;pass<2;pass++)for(let i=0;i<LEN;i++){const x=dry[i]*g;let[lo,rest]=x1(x);let mi=0,hi=rest;if(S.bands===3){[mi,hi]=x2(rest);}if(ap){const q=ap(lo);lo=q[0]+q[1];}
       const lc=clipS(lo,c,k),mc=clipS(mi,c,k),hc=clipS(hi,c,k),sum=lc+mc+hc,y=clipS(sum,c,k);
       if(pass){mb[i]=y;const b=(i/BIN)|0,v=[lo,mi,hi,sum],o=[lc,mc,hc,y];for(let j=0;j<4;j++){const a=Math.abs(v[j]),q=Math.abs(o[j]);if(a>bi[j][b])bi[j][b]=a;if(q>bo[j][b])bo[j][b]=q;}}}
     for(let j=0;j<4;j++)for(let b=0;b<NB;b++)bandSh[j][b]=bi[j][b]>1e-6?Math.max(0,lin2db(bi[j][b])-lin2db(bo[j][b])):0;}
@@ -256,7 +256,7 @@ function buildControls(prefix){
     <svg viewBox="0 0 64 64" width="58" height="58" aria-hidden="true"><path class="k-track" d="${arc(A0,A0+SPAN,26)}"/><path class="k-arc" stroke="${PARAMS[k].color}"/><circle class="k-cap" cx="32" cy="32" r="18"/><line class="k-ptr" x1="32" y1="16" x2="32" y2="24"/></svg>
     <span class="k-label">${PARAMS[k].label}</span><span class="k-val"></span></div>`).join('')+
     `<div class="ctl-group"><span class="ctl-label">CHARACTER</span><div class="seg" role="group" aria-label="Clip character"><button type="button" id="${prefix}-hard">HARD</button><button type="button" id="${prefix}-soft">SOFT</button></div></div>
-     <div class="ctl-group"><span class="ctl-label">MULTIBAND · ${XO[0]} Hz / ${XO[1]/1000} kHz</span><div style="display:flex;gap:6px"><button type="button" class="delta" id="${prefix}-mb" aria-pressed="false">3-BAND</button><div class="seg" role="group" aria-label="Crossover slope"><button type="button" id="${prefix}-s6">6 dB</button><button type="button" id="${prefix}-s12">12</button><button type="button" id="${prefix}-s24">24</button></div></div></div>
+     <div class="ctl-group"><span class="ctl-label" id="${prefix}-mblabel">MULTIBAND</span><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="delta" id="${prefix}-mb" aria-pressed="false">MULTIBAND</button><span class="mbx" style="display:flex;gap:6px" hidden><div class="seg" role="group" aria-label="Number of bands"><button type="button" id="${prefix}-n2">2 BAND</button><button type="button" id="${prefix}-n3">3 BAND</button></div><div class="seg" role="group" aria-label="Crossover slope"><button type="button" id="${prefix}-s6">6 dB</button><button type="button" id="${prefix}-s12">12</button><button type="button" id="${prefix}-s24">24</button></div></span></div></div>
      <div class="ctl-group"><span class="ctl-label">MONITOR</span><button type="button" class="delta" id="${prefix}-delta" aria-pressed="false">Δ DELTA</button></div>`;
   Object.keys(PARAMS).forEach(k=>{const el=document.getElementById(`${prefix}-k-${k}`),P=PARAMS[k];knobs.push({el,k});
     let sy=0,sv=0;
@@ -268,7 +268,8 @@ function buildControls(prefix){
   const h=document.getElementById(prefix+'-hard'),s=document.getElementById(prefix+'-soft');segs.push({h,s});
   h.addEventListener('click',()=>set('mode','hard')); s.addEventListener('click',()=>set('mode','soft'));
   const mbb=document.getElementById(prefix+'-mb');mbb.addEventListener('click',()=>set('mb',!S.mb));
-  [6,12,24].forEach(v=>document.getElementById(prefix+'-s'+v).addEventListener('click',()=>{S.slope=v;if(!S.mb)S.mb=true;set('slope',v);}));
+  [6,12,24].forEach(v=>document.getElementById(prefix+'-s'+v).addEventListener('click',()=>set('slope',v)));
+  [2,3].forEach(v=>document.getElementById(prefix+'-n'+v).addEventListener('click',()=>set('bands',v)));
   const d=document.getElementById(prefix+'-delta');deltas.push(d);d.addEventListener('click',()=>set('delta',!S.delta));
 }
 function syncUI(){
@@ -280,9 +281,12 @@ function syncUI(){
     el.setAttribute('aria-valuenow',S[k].toFixed(2));el.setAttribute('aria-valuetext',off?'not used in hard mode':txt);});
   segs.forEach(({h,s})=>{h.setAttribute('aria-pressed',S.mode==='hard');s.setAttribute('aria-pressed',S.mode==='soft');});
   deltas.forEach(d=>d.setAttribute('aria-pressed',S.delta));
-  document.querySelectorAll('[id$="-mb"]').forEach(b=>{b.setAttribute('aria-pressed',S.mb);b.textContent=S.mb?'3-BAND ON':'3-BAND OFF';});
-  [6,12,24].forEach(v=>document.querySelectorAll('[id$="-s'+v+'"]').forEach(b=>{b.setAttribute('aria-pressed',S.slope===v);b.parentElement.style.opacity=S.mb?1:.45;}));
-  document.querySelectorAll('.mbro').forEach(e=>e.hidden=!S.mb);
+  document.querySelectorAll('[id$="-mb"]').forEach(b=>{b.setAttribute('aria-pressed',S.mb);b.textContent=S.mb?'MULTIBAND ON':'MULTIBAND';});
+  document.querySelectorAll('.mbx').forEach(e=>e.hidden=!S.mb);
+  document.querySelectorAll('[id$="-mblabel"]').forEach(e=>e.style.visibility=S.mb?'visible':'hidden');document.querySelectorAll('[id$="-mblabel"]').forEach(e=>e.textContent=S.mb?(S.bands===3?`MULTIBAND · ${XO[0]} Hz / ${XO[1]/1000} kHz`:`MULTIBAND · ${XO[0]} Hz`):'MULTIBAND');
+  [6,12,24].forEach(v=>document.querySelectorAll('[id$="-s'+v+'"]').forEach(b=>b.setAttribute('aria-pressed',S.slope===v)));
+  [2,3].forEach(v=>document.querySelectorAll('[id$="-n'+v+'"]').forEach(b=>b.setAttribute('aria-pressed',S.bands===v)));
+  document.querySelectorAll('.mbro').forEach(e=>e.hidden=!S.mb||(e.dataset.b==='mid'&&S.bands===2));
 }
 ['m'].forEach(buildControls);
 
@@ -387,7 +391,6 @@ function curve(g,x0,y0,w,h,p,o){const pl=x0+(o.small?26:40),pr=8,pt=y0+(o.small?
     GEO.b1={ceilY:[Yc(S.ceiling)],dbAt:y=>R1-(y-pt)*(R1-R0)/(y0+h-pt-pb),knee:[kx,ky],dbAtX:x=>R0+(x-pl)*(R1-R0)/(x0+w-pl-pr)};
     g.lineWidth=2;g.strokeStyle=C.ceil;g.fillStyle=hard?C.screen:C.ceil;g.beginPath();g.arc(kx,ky,6,0,7);g.fill();g.stroke();g.lineWidth=1;
     tag(g,kx-10,ky+16,hard?'KNEE · HARD':'KNEE '+Math.round(S.knee*100)+'% · '+fmtDb(kd),'#1b2430',C.ceil,'right');}
-  if(!o.small)tag(g,pl+4,pt+10,`IN ${fmtDb(pind)} → OUT ${fmtDb(poutd)} dBFS`,'#1b2430',C.text,'left');
 }
 const st1={pin:0},st2={pin:0},st3={pin:0};
 function drawB1(p){const {g,w,h}=fit($('b1'),w=>Math.max(280,Math.min(400,w*.5)));curve(g,0,0,w,h,p,{st:st1});
