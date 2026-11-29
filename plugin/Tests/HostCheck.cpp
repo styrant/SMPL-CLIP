@@ -83,6 +83,13 @@ int main (int argc, char** argv)
     {
         std::printf ("  editor size %d x %d\n", ed->getWidth(), ed->getHeight());
         ed->setTopLeftPosition (0, 0); ed->addToDesktop (0); ed->setVisible (true);
+        check (ed->isResizable(), "editor is resizable");
+        if (const int rw = juce::SystemStats::getEnvironmentVariable ("RESIZE_W", "0").getIntValue(); rw > 0)
+        {   // resize from the host side, as a DAW does when the user drags the window corner
+            ed->setSize (rw, juce::roundToInt (rw * 714.0 / 940.0));
+            for (int i = 0; i < 10; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            std::printf ("  host resized editor to %d x %d\n", ed->getWidth(), ed->getHeight());
+        }
         // keep the editor up with audio running so an external tool can capture the screen
         const int holdMs = juce::SystemStats::getEnvironmentVariable ("HOLD_MS", "1500").getIntValue();
         for (int t = 0; t < holdMs; t += 20) { runBlocks (2, 1.0f); juce::MessageManager::getInstance()->runDispatchLoopUntil (20); }

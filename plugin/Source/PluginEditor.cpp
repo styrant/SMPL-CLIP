@@ -265,7 +265,7 @@ public:
             };
             addRow ("STEREO MODE", { "L / R", "MID / SIDE" }, [cx] { return (int) cx->get (ID::stereo); }, [cx] (int i) { cx->set (ID::stereo, (float) i); }, false);
             addRow ("CEILING SAFETY", { "ON", "OFF" }, [cx] { return cx->get (ID::safety) > 0.5f ? 0 : 1; }, [cx] (int i) { cx->set (ID::safety, i == 0 ? 1.0f : 0.0f); }, false);
-            addRow ("WINDOW SIZE", { "S", "M", "L", "XL" }, [vt] { return (int) vt->getProperty ("size", 1); }, [vt, ed] (int i) { vt->setProperty ("size", i, nullptr); ed->applyScale(); }, false);
+            addRow ("WINDOW SIZE", { "S", "M", "L", "XL" }, [vt] { const float sc = (float) (double) vt->getProperty ("scale", 1.0), pr[] = { 0.8f, 1.0f, 1.2f, 1.4f }; for (int i = 0; i < 4; ++i) if (std::abs (sc - pr[i]) < 0.01f) return i; return -1; }, [vt, ed] (int i) { vt->setProperty ("size", i, nullptr); ed->applyScale(); }, false);
             addRow ("OPENGL RENDERING", { "ON", "OFF" }, [vt] { return (bool) vt->getProperty ("opengl", false) ? 0 : 1; }, [vt, ed] (int i) { vt->setProperty ("opengl", i == 0, nullptr); ed->applyOpenGL(); }, false);
             addRow (CharPointer_UTF8 ("OVERSAMPLING \xc2\xb7 LINEAR-PHASE HALFBAND"), StringArray { String ("OFF"), String (CharPointer_UTF8 ("2\xc3\x97")), String (CharPointer_UTF8 ("4\xc3\x97")), String (CharPointer_UTF8 ("8\xc3\x97")), String (CharPointer_UTF8 ("16\xc3\x97")) },
                     [cx] { return (int) cx->get (ID::os); }, [cx] (int i) { cx->set (ID::os, (float) i); }, true);
@@ -369,7 +369,16 @@ SmplClipEditor::SmplClipEditor (SmplClipProcessor& p)
     content->setBounds (0, 0, W, H);
     setWantsKeyboardFocus (true);
     addMouseListener (this, true);
-    applyScale();
+    setResizable (true, true);
+    if (auto* c = getConstrainer())
+    {
+        c->setFixedAspectRatio ((double) W / (double) H);
+        c->setSizeLimits (roundToInt (W * 0.6f), roundToInt (H * 0.6f), roundToInt (W * 2.5f), roundToInt (H * 2.5f));
+    }
+    {   // restore the last dragged size; falls back to the S/M/L/XL preset
+        const float s = jlimit (0.6f, 2.5f, (float) (double) proc.view.getProperty ("scale", 1.0));
+        setSize (roundToInt (W * s), roundToInt (H * s));
+    }
     applyOpenGL();
     startTimerHz (60);
 }
@@ -380,11 +389,12 @@ SmplClipEditor::~SmplClipEditor()
     if (glAttached) gl.detach();
 }
 
+// S/M/L/XL presets: set the window to that scale (the free-drag size is then replaced)
 void SmplClipEditor::applyScale()
 {
     const float scales[] = { 0.8f, 1.0f, 1.2f, 1.4f };
     const float s = scales[jlimit (0, 3, (int) proc.view.getProperty ("size", 1))];
-    content->setTransform (AffineTransform::scale (s));
+    proc.view.setProperty ("scale", s, nullptr);
     setSize (roundToInt (W * s), roundToInt (H * s));
 }
 
@@ -395,7 +405,15 @@ void SmplClipEditor::applyOpenGL()
     else if (! want && glAttached) { gl.detach(); glAttached = false; }
 }
 
-void SmplClipEditor::resized() {}
+// Dynamic scaling: the window can be dragged to any size between 60% and 250%, the
+// proportions stay locked, and the whole interface is scaled to fit. The size is saved.
+void SmplClipEditor::resized()
+{
+    if (! content) return;
+    const float s = jlimit (0.6f, 2.5f, (float) getWidth() / (float) W);
+    content->setTransform (AffineTransform::scale (s));
+    proc.view.setProperty ("scale", s, nullptr);
+}
 
 void SmplClipEditor::mouseUp (const MouseEvent& e)
 {
