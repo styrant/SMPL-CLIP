@@ -244,7 +244,7 @@ void WaveView::paint (Graphics& g)
 {
     const float w = (float) getWidth(), h = (float) getHeight(), padL = 44, padR = 8, mid = (h - 10) / 2, half = mid - 16;
     auto& P = ctx.pal; g.fillAll (P.screen);
-    const float ph = std::round (padL + (w - padL - padR) * 0.82f); const int n = (int) (ph - padL);
+    const float ph = std::round (padL + (w - padL - padR) * 0.97f); const int n = (int) (ph - padL);
     auto c = columns (n);
     float pk = 0; for (int x = 0; x < n; ++x) pk = jmax (pk, c.iM[(size_t) x], -c.im[(size_t) x]);
     vm += (jmax (1.0f, pk * 1.12f) - vm) * 0.15f;
