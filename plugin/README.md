@@ -1,6 +1,6 @@
 # SMPL-CLIP plugin (VST3)
 
-JUCE 9.0.6 (git submodule at `plugin/JUCE`), CMake, VST3 only. The DSP and interface are
+JUCE 9.0.7 (git submodule at `plugin/JUCE`), CMake, VST3 only. The DSP and interface are
 ported from the HTML prototype in `design/views.html`.
 
 ## Layout
