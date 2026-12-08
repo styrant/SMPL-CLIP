@@ -2,6 +2,7 @@
 #include <juce_opengl/juce_opengl.h>
 #include "PluginProcessor.h"
 #include "Views.h"
+#include "UpdateChecker.h"
 
 class SmplClipEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
@@ -25,6 +26,9 @@ private:
     Ctx ctx;
     std::unique_ptr<Content> content;
     juce::OpenGLContext gl;
+public:
+    UpdateChecker updater;
+private:
     bool glAttached = false;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SmplClipEditor)
 };

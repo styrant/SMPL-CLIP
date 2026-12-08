@@ -1,6 +1,9 @@
 // Offline tests for the SMPL-CLIP DSP engine. Exit code 0 = all passed.
 #include <juce_dsp/juce_dsp.h>
 #include "Engine.h"
+#include <juce_gui_basics/juce_gui_basics.h>
+#define JucePlugin_VersionString "0.1.9"
+#include "UpdateChecker.h"
 #include <cstdio>
 
 static int failures = 0;
@@ -133,6 +136,11 @@ int main()
         float pl = 0, ph = 0; for (int i = 20000; i < len; ++i) { pl = std::max (pl, std::abs (low.getSample (0, i))); ph = std::max (ph, std::abs (high.getSample (0, i))); }
         check (db (pl) > -20 && db (ph) < -80, "low solo delta hears the low cut (" + juce::String (db (pl), 1) + " dBFS), high solo delta is silent (" + juce::String (db (ph), 1) + " dBFS)");
     }
+
+    std::printf ("\n10. Update check compares versions as numbers\n");
+    check (UpdateChecker::compare ("0.1.9", "0.1.10") < 0, "0.1.10 is newer than 0.1.9");
+    check (UpdateChecker::compare ("v0.1.8", "0.1.8") == 0, "a leading v is ignored");
+    check (UpdateChecker::compare ("0.2.0", "0.1.12") > 0, "0.2.0 is newer than 0.1.12");
 
     std::printf (failures ? "\n%d check(s) FAILED\n" : "\nAll checks passed\n", failures);
     return failures ? 1 : 0;

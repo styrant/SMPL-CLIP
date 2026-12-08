@@ -171,7 +171,7 @@ public:
         // output group
         output.setBounds (bodyR.getRight() - 210, cy, 92, 96);
         deltaBtn.setBounds (bodyR.getRight() - 100, cy - 2, 84, 28); bypassBtn.setBounds (bodyR.getRight() - 100, cy + 32, 84, 28); soloBtn.setBounds (bodyR.getRight() - 100, cy + 66, 84, 28);
-        panel.setBounds (12, 50, jmin (600, w - 24), 340);
+        panel.setBounds (12, 50, jmin (440, w - 24), 340);
         updateTabs();
     }
 
@@ -280,22 +280,30 @@ public:
             addRow ("STEREO MODE", { "L / R", "MID / SIDE" }, [cx] { return (int) cx->get (ID::stereo); }, [cx] (int i) { cx->set (ID::stereo, (float) i); }, false);
             addRow ("CEILING SAFETY", { "ON", "OFF" }, [cx] { return cx->get (ID::safety) > 0.5f ? 0 : 1; }, [cx] (int i) { cx->set (ID::safety, i == 0 ? 1.0f : 0.0f); }, false);
             addRow ("WINDOW SIZE", { "S", "M", "L", "XL" }, [vt] { const float sc = (float) (double) vt->getProperty ("scale", 1.0), pr[] = { 0.8f, 1.0f, 1.2f, 1.4f }; for (int i = 0; i < 4; ++i) if (std::abs (sc - pr[i]) < 0.01f) return i; return -1; }, [vt, ed] (int i) { vt->setProperty ("size", i, nullptr); ed->applyScale(); }, false);
-            addRow ("OPENGL RENDERING", { "ON", "OFF" }, [vt] { return (bool) vt->getProperty ("opengl", false) ? 0 : 1; }, [vt, ed] (int i) { vt->setProperty ("opengl", i == 0, nullptr); ed->applyOpenGL(); }, false);
-            addRow (CharPointer_UTF8 ("OVERSAMPLING \xc2\xb7 LINEAR-PHASE HALFBAND"), StringArray { String ("OFF"), String (CharPointer_UTF8 ("2\xc3\x97")), String (CharPointer_UTF8 ("4\xc3\x97")), String (CharPointer_UTF8 ("8\xc3\x97")), String (CharPointer_UTF8 ("16\xc3\x97")) },
+            addRow ("OPENGL", { "ON", "OFF" }, [vt] { return (bool) vt->getProperty ("opengl", false) ? 0 : 1; }, [vt, ed] (int i) { vt->setProperty ("opengl", i == 0, nullptr); ed->applyOpenGL(); }, false);
+            addRow ("OVERSAMPLING", StringArray { String ("OFF"), String (CharPointer_UTF8 ("2\xc3\x97")), String (CharPointer_UTF8 ("4\xc3\x97")), String (CharPointer_UTF8 ("8\xc3\x97")), String (CharPointer_UTF8 ("16\xc3\x97")) },
                     [cx] { return (int) cx->get (ID::os); }, [cx] (int i) { cx->set (ID::os, (float) i); }, true);
             StringArray gui, met; for (auto& t : guiThemes()) gui.add (t.name); for (auto& t : meterThemes()) met.add (t.name);
             addRow ("INTERFACE", gui, [vt] { return (int) vt->getProperty ("gui", 0); }, [vt, own] (int i) { vt->setProperty ("gui", i, nullptr); own->applyTheme(); }, true);
             addRow ("METERING", met, [vt] { return (int) vt->getProperty ("meter", 0); }, [vt, own] (int i) { vt->setProperty ("meter", i, nullptr); own->applyTheme(); }, true);
             addRow ("CUT METER SCALE", { "1 DB", "2 DB", "3 DB", "6 DB" }, [cx] { const int s = cx->step; return s == 1 ? 0 : s == 2 ? 1 : s == 3 ? 2 : 3; },
                     [cx, vt] (int i) { const int st[] = { 1, 2, 3, 6 }; cx->step = st[i]; vt->setProperty ("step", cx->step, nullptr); }, false);
-            addRow (CharPointer_UTF8 ("LVL / CURVE FLOOR \xc2\xb7 SCROLL THE dB SCALE TOO"), { String (CharPointer_UTF8 ("\xe2\x88\x92" "24")), String (CharPointer_UTF8 ("\xe2\x88\x92" "36")), String (CharPointer_UTF8 ("\xe2\x88\x92" "48")), String (CharPointer_UTF8 ("\xe2\x88\x92" "60")), String (CharPointer_UTF8 ("\xe2\x88\x92" "72")), String (CharPointer_UTF8 ("\xe2\x88\x92" "96")) },
+            addRow ("VIEW FLOOR (dB)", { String (CharPointer_UTF8 ("\xe2\x88\x92" "24")), String (CharPointer_UTF8 ("\xe2\x88\x92" "36")), String (CharPointer_UTF8 ("\xe2\x88\x92" "48")), String (CharPointer_UTF8 ("\xe2\x88\x92" "60")), String (CharPointer_UTF8 ("\xe2\x88\x92" "72")), String (CharPointer_UTF8 ("\xe2\x88\x92" "96")) },
                     [cx] { const float f[] = { -24, -36, -48, -60, -72, -96 }; for (int i = 0; i < 6; ++i) if (std::abs (f[i] - cx->floorDb) < 0.5f) return i; return -1; },
                     [cx] (int i) { const float f[] = { -24, -36, -48, -60, -72, -96 }; cx->floorDb = f[i]; }, true);
-            addRow ("CUT LABELS ON WAVEFORM", { "SHOW", "HIDE" }, [cx] { return cx->labels ? 0 : 1; }, [cx, vt] (int i) { cx->labels = i == 0; vt->setProperty ("labels", cx->labels, nullptr); }, false);
-            addRow ("BAND OVERLAYS (MULTIBAND)", { "SHOW", "HIDE" }, [cx] { return cx->overlays ? 0 : 1; }, [cx, vt] (int i) { cx->overlays = i == 0; vt->setProperty ("overlays", cx->overlays, nullptr); }, false);
+            addRow ("CUT LABELS", { "SHOW", "HIDE" }, [cx] { return cx->labels ? 0 : 1; }, [cx, vt] (int i) { cx->labels = i == 0; vt->setProperty ("labels", cx->labels, nullptr); }, false);
+            addRow ("BAND OVERLAYS", { "SHOW", "HIDE" }, [cx] { return cx->overlays ? 0 : 1; }, [cx, vt] (int i) { cx->overlays = i == 0; vt->setProperty ("overlays", cx->overlays, nullptr); }, false);
+            addRow ("AUTO UPDATE CHECK", { "ON", "OFF" }, [vt] { return (bool) vt->getProperty ("autoupdate", false) ? 0 : 1; }, [vt] (int i) { vt->setProperty ("autoupdate", i == 0, nullptr); }, false);
+            checkBtn.onClick = [ed] { ed->updater.check(); };
+            checkBtn.enabledFlag = true;
+            getBtn.onClick = [ed] { ed->updater.openReleasePage(); };
+            getBtn.isOn = [ed] { return ed->updater.state == UpdateChecker::State::available; };
+            addAndMakeVisible (checkBtn); addAndMakeVisible (getBtn);
         }
         struct Row { String label; std::unique_ptr<Seg> seg; bool full; };
         std::vector<Row> rows; Content& owner;
+        Btn checkBtn { owner.ctx, "CHECK NOW" }, getBtn { owner.ctx, "OPEN DOWNLOAD PAGE" };   // after owner: built from it
+        Rectangle<int> updR;
         void resized() override
         {
             const int w = getWidth(), pad = 12, gap = 14, colW = (w - pad * 2 - gap) / 2; int y = 10, col = 0;
@@ -304,12 +312,20 @@ public:
                 if (r.full) { if (col) { y += 44; col = 0; } r.seg->setBounds (pad, y + 16, w - pad * 2, 22); y += 44; }
                 else
                 {
-                    const bool solo = r.label.startsWith ("BAND OVERLAYS");
+                    const bool solo = false;
                     if (solo && col) { y += 44; col = 0; }   // never share a line with a half-width row
                     r.seg->setBounds (solo ? (w - colW) / 2 : pad + col * (colW + gap), y + 16, colW, 22);
                     if (solo) { y += 44; col = 0; } else if (++col == 2) { col = 0; y += 44; }
                 }
             }
+            if (col) { y += 44; col = 0; }
+            // updates: status on the left, buttons on the right
+            // updates: status line, then the two buttons sharing the width
+            updR = { pad, y + 4, w - pad * 2, 70 };
+            const int bw = (updR.getWidth() - 8) / 2;
+            checkBtn.setBounds (updR.getX(), updR.getY() + 40, bw, 26);
+            getBtn.setBounds (updR.getX() + bw + 8, updR.getY() + 40, updR.getWidth() - bw - 8, 26);
+            y = updR.getBottom() + 8;
             setSize (w, y + 8);
         }
         void paint (Graphics& g) override
@@ -320,6 +336,15 @@ public:
             g.restoreState();
             g.setColour (Colours::white.withAlpha (P.light ? 0.5f : 0.14f)); g.drawRoundedRectangle (b.reduced (0.5f), 12, 1);
             g.setColour (Colours::white.withAlpha (0.10f)); g.drawHorizontalLine (1, 12, b.getWidth() - 12);
+            {   // updates block
+                auto& U = owner.ed.updater;
+                g.setColour (P.text.withAlpha (0.12f)); g.fillRect (updR.getX(), updR.getY() - 4, updR.getWidth(), 1);
+                g.setColour (P.text.withAlpha (0.9f)); g.setFont (monoFont (9, true));
+                g.drawText (String (CharPointer_UTF8 ("UPDATES \xc2\xb7 INSTALLED V")) + UpdateChecker::currentVersion(), updR.getX(), updR.getY() + 2, updR.getWidth(), 13, Justification::centredLeft);
+                g.setColour (U.state == UpdateChecker::State::available ? P.shave : U.state == UpdateChecker::State::failed ? P.label : P.text);
+                g.setFont (monoFont (11, true));
+                g.drawText (U.statusText(), updR.getX(), updR.getY() + 14, updR.getWidth(), 24, Justification::centredLeft);
+            }
             for (auto& r : rows)
             {
                 auto sb = r.seg->getBounds();
@@ -386,6 +411,8 @@ SmplClipEditor::SmplClipEditor (SmplClipProcessor& p)
         setSize (roundToInt (W * s), roundToInt (H * s));
     }
     applyOpenGL();
+    updater.onChange = [this] { if (content) { content->panel.getBtn.text = updater.state == UpdateChecker::State::available ? "GET " + updater.latestVersion : "OPEN DOWNLOAD PAGE"; content->panel.repaint(); } };
+    if ((bool) proc.view.getProperty ("autoupdate", false)) updater.check();
     startTimerHz (60);
 }
 

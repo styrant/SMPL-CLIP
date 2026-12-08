@@ -11,16 +11,25 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    env:
-      APP_VERSION: 0.1.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          fetch-depth: 0   # full history, to count commits since plugin/VERSION changed
+
+      - name: Version
+        shell: bash
+        run: |
+          BASE=$(tr -d ' \r\n' < plugin/VERSION)
+          SINCE=$(git log -1 --format=%H -- plugin/VERSION)
+          PATCH=$(git rev-list --count "$SINCE"..HEAD)
+          echo "APP_VERSION=$BASE.$PATCH" >> "$GITHUB_ENV"
+          if [ "$PATCH" = "0" ]; then echo "RELEASE_NAME=SMPL-CLIP v$BASE" >> "$GITHUB_ENV"; else echo "RELEASE_NAME=SMPL-CLIP v$BASE.$PATCH" >> "$GITHUB_ENV"; fi
+          echo "Building $BASE.$PATCH"
 
       - name: Configure
         shell: bash
-        run: cmake -S plugin -B plugin/build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S plugin -B plugin/build -DCMAKE_BUILD_TYPE=Release -DSMPLCLIP_VERSION=${{ env.APP_VERSION }}
 
       - name: Build plugin and tests
         run: cmake --build plugin/build --config Release --target SMPLCLIP_VST3 SMPLCLIP_Tests --parallel 4
@@ -53,10 +62,11 @@ jobs:
         with:
           tag_name: v${{ env.APP_VERSION }}
           target_commitish: ${{ github.sha }}
-          name: SMPL-CLIP ${{ env.APP_VERSION }}
+          name: ${{ env.RELEASE_NAME }}
           make_latest: true
           body: |
-            Windows VST3 build of SMPL-CLIP from commit ${{ github.sha }}.
+            Windows VST3 build of SMPL-CLIP ${{ env.APP_VERSION }} from commit ${{ github.sha }}.
+            Settings > Updates checks this page for newer versions.
 
             **Install:** run `SMPL-CLIP-Setup-${{ env.APP_VERSION }}.exe`. It installs to `C:\Program Files\Common Files\VST3\SMPL-CLIP.vst3` (needs administrator rights). Close your DAW first, then rescan plug-ins.
             **Manual install:** unzip `SMPL-CLIP-VST3-${{ env.APP_VERSION }}-Windows.zip` and copy `SMPL-CLIP.vst3` into `C:\Program Files\Common Files\VST3`.
