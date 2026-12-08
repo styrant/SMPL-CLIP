@@ -21,7 +21,7 @@ int main (int argc, char** argv)
     check (inst != nullptr, "instantiated " + err);
     if (! inst) return 1;
     check (inst->getTotalNumInputChannels() == 2 && inst->getTotalNumOutputChannels() == 2, "stereo in/out");
-    check (inst->getParameters().size() >= 30, juce::String (inst->getParameters().size()) + " parameters exposed");
+    check (inst->getParameters().size() >= 36, juce::String (inst->getParameters().size()) + " parameters exposed");
 
     inst->prepareToPlay (48000, 512);
     juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi; float peak = 0; bool finite = true;
@@ -37,7 +37,7 @@ int main (int argc, char** argv)
     };
     runBlocks (200, 1.0f);
     check (finite, "output is finite");
-    check (peak <= juce::Decibels::decibelsToGain (-6.0f) * 1.001f, "default settings hold -6 dBFS ceiling (peak " + juce::String (juce::Decibels::gainToDecibels (peak), 2) + " dBFS)");
+    check (peak <= 1.001f, "default settings hold the 0 dBFS ceiling (peak " + juce::String (juce::Decibels::gainToDecibels (peak), 2) + " dBFS)");
 
     // sweep every choice/bool parameter through all values while processing
     for (auto* p : inst->getParameters())

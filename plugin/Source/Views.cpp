@@ -379,11 +379,13 @@ void MeterView::paint (Graphics& g)
     float ip = 0, oL = 0, oR = 0, pa = 0, pbk = 0;
     for (int i = 1; i <= n1; ++i) { const auto& B = m.at (m.now() - i); ip = jmax (ip, B.dryPeak); oL = jmax (oL, B.outL); oR = jmax (oR, B.outR); pa = jmax (pa, B.chA); pbk = jmax (pbk, B.chB); }
     const float ceilDb = ctx.get (ID::ceiling), og = db2lin (ctx.get (ID::output) + (ctx.get (ID::link) > 0.5f ? -ceilDb : 0.0f));
-    const float over = lin2db (jmax (oL, oR)) - ceilDb, outDb = lin2db (jmax (oL, oR) * og);
+    // while monitoring Delta or a band solo the output is not the mix, so the over-ceiling warning does not apply
+    const bool monitoring = ctx.get (ID::delta) > 0.5f || (ctx.mb() && ctx.get (ID::solo) > 0.5f);
+    const float over = monitoring ? 0.0f : lin2db (jmax (oL, oR)) - ceilDb, outDb = lin2db (jmax (oL, oR) * og);
     const bool ms = ctx.get (ID::stereo) > 0.5f;
     auto T = [&] (const String& s, float x, float y, Colour c, float sz, bool bold = false) { g.setColour (c); g.setFont (monoFont (sz, bold)); g.drawText (s, Rectangle<float> (x - 70, y - 8, 140, 16), Justification::centred); };
     T ("IN", w * 0.25f, 9, P.slabel, 9); T ("OUT", w * 0.72f, 9, P.slabel, 9);
-    T (fmtDb (lin2db (ip)), w * 0.25f, 22, P.stext, 11, true); T (fmtDb (outDb), w * 0.72f, 22, over > 0.05f || outDb > 0 ? P.shave : P.stext, 11, true);
+    T (fmtDb (lin2db (ip)), w * 0.25f, 22, P.stext, 11, true); T (fmtDb (outDb), w * 0.72f, 22, over > 0.05f || (outDb > 0 && ! monitoring) ? P.shave : P.stext, 11, true);
     T (String (ms ? "M " : "L ") + fmtDb (lin2db (pa * og)) + String (ms ? "  S " : "  R ") + fmtDb (lin2db (pbk * og)), w / 2, 36, P.slabel, 8);
     if (over > 0.05f) { g.setColour (P.shave); g.fillRect (6.0f, 43.0f, w - 12, 13.0f); T ("OVER CEILING +" + String (over, 1) + " dB", w / 2, 50, P.ink, 8, true); }
     g.setColour (Colour (0xff182029)); g.fillRect (6.0f, 58.0f, w - 12, 1.0f);

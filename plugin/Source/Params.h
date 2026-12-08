@@ -20,6 +20,7 @@ namespace ID
     inline constexpr auto os      = "os";      // 0 off, 1 2x, 2 4x, 3 8x, 4 16x
     inline constexpr auto stereo  = "stereo";  // 0 L/R, 1 M/S
     inline constexpr auto safety  = "safety";
+    inline constexpr auto solo    = "solo";    // 0 off, 1 low, 2 mid, 3 high (multiband only)
 
     inline juce::String band (int b, const char* what) { return "b" + juce::String (b) + "_" + what; }
     inline juce::String tone (int b, const char* what) { return "t" + juce::String (b) + "_" + what; }
@@ -46,8 +47,8 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     auto pct = [] (float v, int) { return v < 0.005f ? String ("HARD") : String (roundToInt (v * 100)) + "%"; };
     auto hz = [] (float v, int) { return v >= 1000 ? String (v / 1000, 1) + " kHz" : String (roundToInt (v)) + " Hz"; };
 
-    l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::drive, 1 }, "Drive", NormalisableRange<float> (0, 24, 0.01f), 6.0f, AudioParameterFloatAttributes().withStringFromValueFunction (db)));
-    l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::ceiling, 1 }, "Ceiling", NormalisableRange<float> (-18, 0, 0.01f), -6.0f, AudioParameterFloatAttributes().withStringFromValueFunction (db)));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::drive, 1 }, "Drive", NormalisableRange<float> (0, 24, 0.01f), 0.0f, AudioParameterFloatAttributes().withStringFromValueFunction (db)));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::ceiling, 1 }, "Ceiling", NormalisableRange<float> (-18, 0, 0.01f), 0.0f, AudioParameterFloatAttributes().withStringFromValueFunction (db)));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::knee, 1 }, "Knee", NormalisableRange<float> (0, 1, 0.001f), 0.5f, AudioParameterFloatAttributes().withStringFromValueFunction (pct)));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::output, 1 }, "Output", NormalisableRange<float> (-12, 12, 0.01f), 0.0f, AudioParameterFloatAttributes().withStringFromValueFunction (db)));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { ID::link, 1 }, "Ceiling Output Link", false));
@@ -62,7 +63,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     for (int b = 0; b < 3; ++b)
     {
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::band (b, "drive"), 1 }, String (bandNames[b]) + " Drive", NormalisableRange<float> (0, 24, 0.01f), 0.0f, AudioParameterFloatAttributes().withStringFromValueFunction (db)));
-        l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::band (b, "ceiling"), 1 }, String (bandNames[b]) + " Ceiling", NormalisableRange<float> (-18, 0, 0.01f), -6.0f, AudioParameterFloatAttributes().withStringFromValueFunction (db)));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::band (b, "ceiling"), 1 }, String (bandNames[b]) + " Ceiling", NormalisableRange<float> (-18, 0, 0.01f), 0.0f, AudioParameterFloatAttributes().withStringFromValueFunction (db)));
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::band (b, "knee"), 1 }, String (bandNames[b]) + " Knee", NormalisableRange<float> (0, 1, 0.001f), 0.5f, AudioParameterFloatAttributes().withStringFromValueFunction (pct)));
     }
     l.add (std::make_unique<AudioParameterBool> (ParameterID { ID::toneOn, 1 }, "Tone", false));
@@ -76,5 +77,6 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { ID::os, 1 }, "Oversampling", StringArray { "Off", "2x", "4x", "8x", "16x" }, 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { ID::stereo, 1 }, "Stereo Mode", StringArray { "L/R", "Mid/Side" }, 0));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { ID::safety, 1 }, "Ceiling Safety", false));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { ID::solo, 1 }, "Solo Band", StringArray { "Off", "Low", "Mid", "High" }, 0));
     return l;
 }

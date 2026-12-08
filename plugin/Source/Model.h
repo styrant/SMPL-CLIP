@@ -13,7 +13,7 @@ struct GuiModel
     int64_t frozenHead = 0;
     bool isFrozen = false;
     double sr = 48000;
-    float windowSec = 1.25f;
+    float windowSec = 3.0f;
     std::vector<DotPair> dots = std::vector<DotPair> (900); int dotHead = 0;
     static constexpr int FN = 2048;
     std::vector<float> specRing = std::vector<float> (FN); int specHead = 0;

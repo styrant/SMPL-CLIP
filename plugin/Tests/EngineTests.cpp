@@ -115,6 +115,25 @@ int main()
       auto o = run (p, sine (1000, 0.1f), len, sr); float pk = 0; for (int i = 20000; i < len; ++i) pk = std::max (pk, std::abs (o.getSample (0, i)));
       check (std::abs (db (pk / 0.1) - 6.0f) < 0.2f, "+6 dB bell at 1 kHz gives " + juce::String (db (pk / 0.1), 2) + " dB"); }
 
+    std::printf ("\n9. Band solo and band solo delta\n");
+    {   // with every band below its ceiling, the soloed bands add back up to the full output (6 dB/oct split is exact)
+        auto in = [&] (int, int i) { return 0.1f * (float) (std::sin (0.013 * i) + std::sin (0.27 * i) + std::sin (1.3 * i)); };
+        EngineParams p; p.mb = true; p.slope = 6; auto full = run (p, in, len, sr);
+        std::vector<juce::AudioBuffer<float>> solos;
+        for (int b = 0; b < 3; ++b) { EngineParams q = p; q.solo = b; solos.push_back (run (q, in, len, sr)); }
+        double e = 0, r = 0, lowE = 0;
+        for (int i = 20000; i < len; ++i) { const double sum = solos[0].getSample (0, i) + solos[1].getSample (0, i) + solos[2].getSample (0, i); e += std::pow (sum - full.getSample (0, i), 2); r += std::pow (full.getSample (0, i), 2); lowE += std::pow (solos[0].getSample (0, i), 2); }
+        check (db (std::sqrt (e / r)) < -80, "low + mid + high solos rebuild the full output (error " + juce::String (db (std::sqrt (e / r)), 1) + " dB)");
+        check (lowE > 0 && lowE < r, "a solo plays only its own band");
+    }
+    {   // solo delta = that band's input minus its clipped output; silent when the band is under its ceiling
+        auto in = [&] (int, int i) { return 0.9f * (float) std::sin (2 * juce::MathConstants<double>::pi * 60.0 * i / sr) + 0.05f * (float) std::sin (2 * juce::MathConstants<double>::pi * 6000.0 * i / sr); };
+        EngineParams p; p.mb = true; p.band[0].ceiling = -12; p.solo = 0; p.delta = true; auto low = run (p, in, len, sr);
+        p.solo = 2; auto high = run (p, in, len, sr);
+        float pl = 0, ph = 0; for (int i = 20000; i < len; ++i) { pl = std::max (pl, std::abs (low.getSample (0, i))); ph = std::max (ph, std::abs (high.getSample (0, i))); }
+        check (db (pl) > -20 && db (ph) < -80, "low solo delta hears the low cut (" + juce::String (db (pl), 1) + " dBFS), high solo delta is silent (" + juce::String (db (ph), 1) + " dBFS)");
+    }
+
     std::printf (failures ? "\n%d check(s) FAILED\n" : "\nAll checks passed\n", failures);
     return failures ? 1 : 0;
 }

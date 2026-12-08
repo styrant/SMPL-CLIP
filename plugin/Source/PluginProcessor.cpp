@@ -37,6 +37,7 @@ EngineParams SmplClipProcessor::readParams() const
     }
     p.toneOn = get (ID::toneOn) > 0.5f; p.osIndex = (int) get (ID::os);
     p.ms = get (ID::stereo) > 0.5f; p.safety = get (ID::safety) > 0.5f;
+    p.solo = (int) get (ID::solo) - 1;
     return p;
 }
 

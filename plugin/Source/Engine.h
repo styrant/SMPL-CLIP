@@ -15,15 +15,16 @@ inline float clipS (float x, float c, float k) noexcept
 
 struct EngineParams
 {
-    float drive = 6, ceiling = -6, knee = 0.5f, output = 0;
+    float drive = 0, ceiling = 0, knee = 0.5f, output = 0;
     bool link = false, delta = false, bypass = false, mb = false;
     int bands = 3, slope = 6;
     float xo1 = 150, xo2 = 2500;
-    struct Band { float drive = 0, ceiling = -6, knee = 0.5f; } band[3];
+    struct Band { float drive = 0, ceiling = 0, knee = 0.5f; } band[3];
     bool toneOn = false;
     struct Tone { float f = 1000, g = 0, q = 1; } tone[3];
     int osIndex = 0; // 0..4 -> 1x..16x
     bool ms = false, safety = false;
+    int solo = -1;   // multiband: -1 off, else the band heard alone (with delta: only what that band's clipper removes)
 };
 
 class Engine

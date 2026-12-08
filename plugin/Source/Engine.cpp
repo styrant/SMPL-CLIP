@@ -160,6 +160,7 @@ void Engine::process (juce::AudioBuffer<float>& buffer, const EngineParams& p, A
     std::fill_n (sumAbs.begin(), n, 0.0f); std::fill_n (finalAbs.begin(), n, 0.0f);
 
     const bool three = p.bands == 3;
+    const bool soloing = p.mb && p.solo >= 0 && (three || p.solo != 1);
     float bg[3], bc[3], bk[3];
     for (int b = 0; b < 3; ++b) { bg[b] = juce::Decibels::decibelsToGain (p.band[b].drive); bc[b] = juce::Decibels::decibelsToGain (p.band[b].ceiling); bk[b] = p.band[b].knee; }
 
@@ -191,7 +192,8 @@ void Engine::process (juce::AudioBuffer<float>& buffer, const EngineParams& p, A
                 }
                 sumAbs[(size_t) base]   = std::max (sumAbs[(size_t) base],   std::abs (sum));
                 finalAbs[(size_t) base] = std::max (finalAbs[(size_t) base], std::abs (y));
-                d[j] = y;
+                if (soloing) { const int sb = p.solo; d[j] = p.delta ? vi[sb] - vo[sb] : vo[sb]; }  // band solo / band solo delta
+                else d[j] = y;
             }
             else d[j] = clipS (x, c, k);
         }
@@ -216,7 +218,7 @@ void Engine::process (juce::AudioBuffer<float>& buffer, const EngineParams& p, A
         float ya = wa[i], yb = wb[i], yL, yR, pL, pR;
         if (p.ms) { yL = ya + yb; yR = ya - yb; pL = qa + qb; pR = qa - qb; }
         else      { yL = ya; yR = yb; pL = qa; pR = qb; }
-        if (p.safety) { yL = juce::jlimit (-c, c, yL); yR = juce::jlimit (-c, c, yR); if (! p.ms) { ya = yL; yb = yR; } }
+        if (p.safety && ! (soloing && p.delta)) { yL = juce::jlimit (-c, c, yL); yR = juce::jlimit (-c, c, yR); if (! p.ms) { ya = yL; yb = yR; } }
 
         const float og = outGain.getNextValue();
         rmsOut += alpha * ((yL * yL + yR * yR) * og * og - rmsOut);
@@ -226,7 +228,7 @@ void Engine::process (juce::AudioBuffer<float>& buffer, const EngineParams& p, A
 
         float outLv, outRv;
         if (p.bypass)     { outLv = dL * bgain;  outRv = dR * bgain; }
-        else if (p.delta) { outLv = pL - yL;     outRv = pR - yR; }
+        else if (p.delta && ! soloing) { outLv = pL - yL; outRv = pR - yR; }
         else              { outLv = yL * og;     outRv = yR * og; }
         oL[i] = outLv; if (oR) oR[i] = outRv;
 

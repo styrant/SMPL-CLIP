@@ -32,18 +32,18 @@ public:
         zoomOut (ctx, MINUS), zoomIn (ctx, "+"),
         lvl (ctx), wave (ctx), curve (ctx), meter (ctx), strip (ctx), stripBtn (ctx, ""),
         drive (ctx), ceiling (ctx), knee (ctx), output (ctx), bd (ctx), bc (ctx), bk (ctx),
-        linkBtn (ctx, "LINK"), deltaBtn (ctx, CharPointer_UTF8 ("\xce\x94 DELTA")), bypassBtn (ctx, "BYPASS ="), flatBtn (ctx, "FLAT"),
+        linkBtn (ctx, "LINK"), deltaBtn (ctx, CharPointer_UTF8 ("\xce\x94 DELTA")), bypassBtn (ctx, "BYPASS ="), soloBtn (ctx, "SOLO"), flatBtn (ctx, "FLAT"),
         bandsSeg (ctx, { "2 BAND", "3 BAND" }), slopeSeg (ctx, { "6 dB", "12", "24" }), editSeg (ctx, { "LOW", "MID", "HIGH" }),
         panel (*this)
     {
         setWantsKeyboardFocus (true);
         auto& v = ed.proc.view;
         ctx.labels = v.getProperty ("labels", true); ctx.overlays = v.getProperty ("overlays", true); ctx.step = v.getProperty ("step", 3);
-        ctx.tab = v.getProperty ("tab", 0); ctx.floorDb = (float) v.getProperty ("floor", -36.0); ctx.model.windowSec = (float) v.getProperty ("window", 1.25); viewIdx = v.getProperty ("view", 0); stripOpen = v.getProperty ("strip", false);
+        ctx.tab = v.getProperty ("tab", 0); ctx.floorDb = (float) v.getProperty ("floor", -36.0); ctx.model.windowSec = (float) v.getProperty ("window", 3.0); viewIdx = v.getProperty ("view", 0); stripOpen = v.getProperty ("strip", false);
 
         for (auto* c : std::initializer_list<Component*> { &settingsBtn, &viewSeg, &undoBtn, &redoBtn, &presetBtn, &abSeg, &copyBtn, &freezeBtn, &zoomOut, &zoomIn,
                                                           &lvl, &wave, &curve, &meter, &strip, &stripBtn, &drive, &ceiling, &knee, &output, &bd, &bc, &bk,
-                                                          &linkBtn, &deltaBtn, &bypassBtn, &flatBtn, &bandsSeg, &slopeSeg, &editSeg })
+                                                          &linkBtn, &deltaBtn, &bypassBtn, &soloBtn, &flatBtn, &bandsSeg, &slopeSeg, &editSeg })
             addAndMakeVisible (c);
         for (int b = 0; b < 3; ++b)
             for (int q = 0; q < 3; ++q)
@@ -57,7 +57,7 @@ public:
         viewSeg.getSel = [this] { return viewIdx; };
         viewSeg.onPick = [this] (int i) { viewIdx = i; ed.proc.view.setProperty ("view", i, nullptr); layoutViews(); };
         settingsBtn.isOn = [this] { return panel.isVisible(); };
-        settingsBtn.onClick = [this] { panel.setVisible (! panel.isVisible()); if (panel.isVisible()) { panel.toFront (false); grabBlur(); } repaint(); };
+        settingsBtn.onClick = [this] { panel.setVisible (! panel.isVisible()); if (panel.isVisible()) panel.toFront (false); repaint(); };
         undoBtn.onClick = [this] { ed.proc.undo.undo(); };
         redoBtn.onClick = [this] { ed.proc.undo.redo(); };
         presetBtn.onClick = [this] { showPresets(); };
@@ -77,15 +77,17 @@ public:
         deltaBtn.onClick = [this] { const bool on = ctx.get (ID::delta) < 0.5f; ctx.set (ID::delta, on); if (on) ctx.set (ID::bypass, 0); };
         bypassBtn.isOn = [this] { return ctx.get (ID::bypass) > 0.5f; }; bypassBtn.onColour = Colour (0xffdfe6ef); bypassBtn.onText = Colour (0xff0d1218);
         bypassBtn.onClick = [this] { const bool on = ctx.get (ID::bypass) < 0.5f; ctx.set (ID::bypass, on); if (on) ctx.set (ID::delta, 0); };
+        soloBtn.isOn = [this] { return ctx.mb() && ctx.get (ID::solo) > 0.5f; }; soloBtn.onColour = Colour (0xff8fa8ff); soloBtn.onText = Colour (0xff0d1218);
+        soloBtn.onClick = [this] { if (! ctx.mb()) return; const bool on = ctx.get (ID::solo) > 0.5f; ctx.set (ID::solo, on ? 0.0f : (float) (ctx.editBand + 1)); if (! on) ctx.set (ID::bypass, 0); };
         flatBtn.onClick = [this] { for (int b = 0; b < 3; ++b) ctx.set (ID::tone (b, "gain"), 0); };
 
         bandsSeg.getSel = [this] { return ctx.three() ? 1 : 0; }; bandsSeg.onPick = [this] (int i) { ctx.set (ID::bands, (float) i); };
         slopeSeg.getSel = [this] { return (int) ctx.get (ID::slope); }; slopeSeg.onPick = [this] (int i) { ctx.set (ID::slope, (float) i); };
-        editSeg.getSel = [this] { return ctx.editBand; }; editSeg.onPick = [this] (int i) { ctx.editBand = i; bindKnobs(); };
+        editSeg.getSel = [this] { return ctx.editBand; }; editSeg.onPick = [this] (int i) { ctx.editBand = i; if (ctx.get (ID::solo) > 0.5f) ctx.set (ID::solo, (float) (i + 1)); bindKnobs(); };
         editSeg.colourFor = [this] (int i) { return ctx.pal.band[i]; };
         editSeg.isDisabled = [this] (int i) { return i == 1 && ! ctx.three(); };
 
-        drive.bind (ID::drive, "DRIVE", ctx.pal.kept, 6); ceiling.bind (ID::ceiling, "CEILING", ctx.pal.ceil, -6);
+        drive.bind (ID::drive, "DRIVE", ctx.pal.kept, 0); ceiling.bind (ID::ceiling, "CEILING", ctx.pal.ceil, 0);
         knee.bind (ID::knee, "KNEE", ctx.pal.kept, 0.5); output.bind (ID::output, "OUTPUT", Colour (0xffdfe6ef), 0);
         bindKnobs();
         layoutViews();
@@ -96,7 +98,7 @@ public:
         if (ctx.editBand == 1 && ! ctx.three()) ctx.editBand = 0;
         const int b = ctx.editBand; const String bn = BANDN[b];
         bd.bind (ID::band (b, "drive"), bn + " DRIVE", ctx.pal.band[b], 0);
-        bc.bind (ID::band (b, "ceiling"), bn + " CEILING", ctx.pal.band[b], -6);
+        bc.bind (ID::band (b, "ceiling"), bn + " CEILING", ctx.pal.band[b], 0);
         bk.bind (ID::band (b, "knee"), bn + " KNEE", ctx.pal.band[b], 0.5);
         repaint();
     }
@@ -168,7 +170,7 @@ public:
         bd.setBounds (bodyR.getX() + 210, cy + 24, 92, 96); bc.setBounds (bodyR.getX() + 300, cy + 24, 92, 96); bk.setBounds (bodyR.getX() + 390, cy + 24, 92, 96);
         // output group
         output.setBounds (bodyR.getRight() - 210, cy, 92, 96);
-        deltaBtn.setBounds (bodyR.getRight() - 100, cy + 14, 84, 28); bypassBtn.setBounds (bodyR.getRight() - 100, cy + 50, 84, 28);
+        deltaBtn.setBounds (bodyR.getRight() - 100, cy - 2, 84, 28); bypassBtn.setBounds (bodyR.getRight() - 100, cy + 32, 84, 28); soloBtn.setBounds (bodyR.getRight() - 100, cy + 66, 84, 28);
         panel.setBounds (12, 50, jmin (600, w - 24), 340);
         updateTabs();
     }
@@ -193,7 +195,7 @@ public:
         g.setColour (P.shave); g.fillEllipse ((float) getWidth() / 2 - 2.5f, 23, 5, 5);
         // zoom label
         g.setColour (P.text); g.setFont (monoFont (11, true));
-        g.drawText (ctx.model.windowSec >= 3 ? String ((int) ctx.model.windowSec) + " s" : String (ctx.model.windowSec, 2) + " s", zoomOut.getRight(), 52, zoomIn.getX() - zoomOut.getRight(), 26, Justification::centred);
+        g.drawText ((std::abs (ctx.model.windowSec - std::round (ctx.model.windowSec)) < 0.001f ? String ((int) std::round (ctx.model.windowSec)) : String (ctx.model.windowSec, 2).trimCharactersAtEnd ("0")) + " s", zoomOut.getRight(), 52, zoomIn.getX() - zoomOut.getRight(), 26, Justification::centred);
         // screen frame
         g.setColour (P.screen); g.fillRoundedRectangle (screenR.toFloat().expanded (1), 6);
         g.setColour (P.screen); g.fillRect (screenR.getX(), screenR.getY() + (stripOpen ? 306 : 402), screenR.getWidth(), 22);
@@ -229,7 +231,14 @@ public:
     void paintOverChildren (Graphics& g) override
     {
         const bool d = ctx.get (ID::delta) > 0.5f, b = ctx.get (ID::bypass) > 0.5f;
-        if (d || b)
+        const int so = ctx.mb() ? (int) ctx.get (ID::solo) - 1 : -1;
+        if (so >= 0 && ! b)
+        {
+            const String t = "SOLO " + String (BANDN[so]) + " BAND" + (d ? String (CharPointer_UTF8 (" \xc2\xb7 ONLY WHAT IT CUTS (\xce\x94)")) : String());
+            g.setColour (ctx.pal.band[so]); g.drawRoundedRectangle (screenR.toFloat().expanded (2), 7, 2);
+            drawTag (g, (float) (screenR.getX() + (screenR.getWidth() - 150) / 2), (float) screenR.getY() + 16, t, ctx.pal.band[so], ctx.pal.ink, 1);
+        }
+        else if (d || b)
         {
             auto col = d ? ctx.pal.shave : ctx.pal.stext;
             g.setColour (col); g.drawRoundedRectangle (screenR.toFloat().expanded (2), 7, 2);
@@ -240,6 +249,11 @@ public:
     }
     Rectangle<int> tabRect (int i) const { const int ws[3] = { 70, 90, 140 }; int x = tabsR.getX(); for (int q = 0; q < i; ++q) x += ws[q] + 2; return { x, tabsR.getY(), ws[i], tabsR.getHeight() }; }
     Rectangle<int> lampRect (int i) const { auto r = tabRect (i); return { r.getRight() - 18, r.getCentreY() - 4, 8, 8 }; }
+    void mouseDoubleClick (const MouseEvent& e) override
+    {
+        for (int i = 1; i < 3; ++i)
+            if (tabRect (i).contains (e.getPosition())) { toggle (i == 1 ? String (ID::toneOn) : String (ID::mb)); updateTabs(); repaint(); return; }
+    }
     void mouseDown (const MouseEvent& e) override
     {
         for (int i = 0; i < 3; ++i)
@@ -260,7 +274,7 @@ public:
             Ctx* cx = &c.ctx; ValueTree* vt = &c.ed.proc.view; SmplClipEditor* ed = &c.ed; Content* own = &c;
             auto addRow = [this] (String label, StringArray opts, std::function<int()> get, std::function<void (int)> pick, bool full)
             {
-                auto s = std::make_unique<Seg> (owner.ctx, opts); s->frosted = true; s->getSel = get; s->onPick = [this, pick] (int i) { pick (i); owner.repaint(); };
+                auto s = std::make_unique<Seg> (owner.ctx, opts); s->frosted = false; s->getSel = get; s->onPick = [this, pick] (int i) { pick (i); owner.repaint(); };
                 addAndMakeVisible (*s); rows.push_back ({ label, std::move (s), full });
             };
             addRow ("STEREO MODE", { "L / R", "MID / SIDE" }, [cx] { return (int) cx->get (ID::stereo); }, [cx] (int i) { cx->set (ID::stereo, (float) i); }, false);
@@ -281,7 +295,7 @@ public:
             addRow ("BAND OVERLAYS (MULTIBAND)", { "SHOW", "HIDE" }, [cx] { return cx->overlays ? 0 : 1; }, [cx, vt] (int i) { cx->overlays = i == 0; vt->setProperty ("overlays", cx->overlays, nullptr); }, false);
         }
         struct Row { String label; std::unique_ptr<Seg> seg; bool full; };
-        std::vector<Row> rows; Content& owner; Image blur;
+        std::vector<Row> rows; Content& owner;
         void resized() override
         {
             const int w = getWidth(), pad = 12, gap = 14, colW = (w - pad * 2 - gap) / 2; int y = 10, col = 0;
@@ -291,6 +305,7 @@ public:
                 else
                 {
                     const bool solo = r.label.startsWith ("BAND OVERLAYS");
+                    if (solo && col) { y += 44; col = 0; }   // never share a line with a half-width row
                     r.seg->setBounds (solo ? (w - colW) / 2 : pad + col * (colW + gap), y + 16, colW, 22);
                     if (solo) { y += 44; col = 0; } else if (++col == 2) { col = 0; y += 44; }
                 }
@@ -301,8 +316,7 @@ public:
         {
             auto& P = owner.ctx.pal; auto b = getLocalBounds().toFloat();
             Path clip; clip.addRoundedRectangle (b, 12); g.saveState(); g.reduceClipRegion (clip);
-            if (blur.isValid()) { g.setImageResamplingQuality (Graphics::highResamplingQuality); g.drawImage (blur, b, RectanglePlacement::stretchToFit); }
-            g.setColour (P.face.withAlpha (0.64f)); g.fillRect (b);
+            g.setColour (P.face); g.fillRect (b);
             g.restoreState();
             g.setColour (Colours::white.withAlpha (P.light ? 0.5f : 0.14f)); g.drawRoundedRectangle (b.reduced (0.5f), 12, 1);
             g.setColour (Colours::white.withAlpha (0.10f)); g.drawHorizontalLine (1, 12, b.getWidth() - 12);
@@ -315,14 +329,6 @@ public:
         }
     };
 
-    void grabBlur()
-    {
-        auto area = panel.getBounds().getIntersection (screenR);
-        if (area.isEmpty()) return;
-        auto snap = createComponentSnapshot (panel.getBounds(), true, 0.125f);
-        panel.blur = snap.rescaled (jmax (1, snap.getWidth() / 2), jmax (1, snap.getHeight() / 2), Graphics::highResamplingQuality);
-    }
-
     void applyTheme()
     {
         auto& v = ed.proc.view;
@@ -330,7 +336,7 @@ public:
         const auto& m = meterThemes()[(size_t) jlimit (0, (int) meterThemes().size() - 1, (int) v.getProperty ("meter", 0))];
         auto& P = ctx.pal; P.face = t.face; P.bezel = t.bezel; P.label = t.label; P.text = t.text; P.light = t.light;
         P.kept = m.kept; P.shave = m.shave; P.ceil = m.ceil;
-        drive.bind (ID::drive, "DRIVE", P.kept, 6); ceiling.bind (ID::ceiling, "CEILING", P.ceil, -6); knee.bind (ID::knee, "KNEE", P.kept, 0.5);
+        drive.bind (ID::drive, "DRIVE", P.kept, 0); ceiling.bind (ID::ceiling, "CEILING", P.ceil, 0); knee.bind (ID::knee, "KNEE", P.kept, 0.5);
         freezeBtn.onColour = P.ceil; deltaBtn.onColour = P.shave;
         bindKnobs(); repaint();
     }
@@ -341,20 +347,20 @@ public:
         if (copyFlash > 0) --copyFlash;
         updateTabs();
         undoBtn.enabledFlag = ed.proc.undo.canUndo(); redoBtn.enabledFlag = ed.proc.undo.canRedo();
+        { const int so = (int) ctx.get (ID::solo); const int b = so > 0 ? so - 1 : ctx.editBand; soloBtn.text = "SOLO " + String (BANDN[b]); soloBtn.onColour = ctx.pal.band[b]; soloBtn.enabledFlag = ctx.mb(); }
         copyBtn.text = ed.proc.currentSlot == 0 ? CharPointer_UTF8 ("COPY A \xe2\x86\x92 B") : CharPointer_UTF8 ("COPY B \xe2\x86\x92 A");
         freezeBtn.text = ctx.model.isFrozen ? CharPointer_UTF8 ("\xe2\x96\xb6 RESUME") : CharPointer_UTF8 ("\xe2\x9d\x9a\xe2\x9d\x9a FREEZE");
         for (auto* k : { &drive, &ceiling, &knee, &output, &bd, &bc, &bk }) k->refreshText();
         for (auto& k : toneKnobs) k->refreshText();
-        if (++blurTick % 6 == 0 && panel.isVisible()) { panel.setVisible (false); grabBlur(); panel.setVisible (true); }
         repaint();
     }
 
-    int viewIdx = 0, copyFlash = 0, blurTick = 0; bool stripOpen = false;
+    int viewIdx = 0, copyFlash = 0; bool stripOpen = false;
     Btn settingsBtn; Seg viewSeg; Btn undoBtn, redoBtn, presetBtn; Seg abSeg; Btn copyBtn, freezeBtn, zoomOut, zoomIn;
     LvlView lvl; WaveView wave; CurveView curve; MeterView meter; StripView strip; Btn stripBtn;
     Knob drive, ceiling, knee, output, bd, bc, bk;
     std::array<std::unique_ptr<Knob>, 9> toneKnobs; Rectangle<int> toneGroupR[3];
-    Btn linkBtn, deltaBtn, bypassBtn, flatBtn; Seg bandsSeg, slopeSeg, editSeg;
+    Btn linkBtn, deltaBtn, bypassBtn, soloBtn, flatBtn; Seg bandsSeg, slopeSeg, editSeg;
     Panel panel;
 };
 
