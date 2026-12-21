@@ -468,7 +468,8 @@ void SmplClipEditor::mouseUp (const MouseEvent& e)
 
 bool SmplClipEditor::keyPressed (const KeyPress& k)
 {
-    if (k == KeyPress::spaceKey) { model.setFrozen (! model.isFrozen); return true; }
+    // F freezes the display. The space bar is left alone so it reaches the DAW as play / stop.
+    if (! k.getModifiers().isAnyModifierKeyDown() && (k.getKeyCode() == 'F' || k.getKeyCode() == 'f')) { model.setFrozen (! model.isFrozen); return true; }
     if (k.getModifiers().isCommandDown() && (k.getKeyCode() == 'Z' || k.getKeyCode() == 'z'))
     { k.getModifiers().isShiftDown() ? proc.undo.redo() : proc.undo.undo(); return true; }
     if (k.getModifiers().isCommandDown() && (k.getKeyCode() == 'Y' || k.getKeyCode() == 'y')) { proc.undo.redo(); return true; }
