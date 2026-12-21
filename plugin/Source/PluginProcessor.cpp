@@ -129,7 +129,7 @@ void SmplClipProcessor::setStateInformation (const void* data, int size)
         {
             apvts.replaceState (params.createCopy());
             undo.clearUndoHistory();
-            const auto slots = root.getChildWithName ("SLOTS");   // missing in sessions saved before 1.0.2
+            const auto slots = root.getChildWithName ("SLOTS");   // missing in sessions saved before 1.0.3
             currentSlot = (int) slots.getProperty ("current", 0) == 1 ? 1 : 0;
             auto other = slots.getChildWithName (apvts.state.getType());
             (currentSlot == 0 ? slotA : slotB) = params.createCopy();

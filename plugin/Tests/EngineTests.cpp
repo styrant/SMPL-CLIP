@@ -13,7 +13,7 @@ static float db (double x) { return (float) (20.0 * std::log10 (std::max (x, 1e-
 // Runs `seconds` of a stereo test signal through the engine in 512-sample blocks.
 static juce::AudioBuffer<float> run (EngineParams p, std::function<float (int, int)> sig, int len, double sr = 48000, int* latencyOut = nullptr)
 {
-    Engine e; e.prepare (sr, 512); AnalysisBus bus;
+    Engine e; e.prepare (sr, 512); auto heapBus = std::make_unique<AnalysisBus>(); auto& bus = *heapBus;
     juce::AudioBuffer<float> out (2, len);
     for (int i = 0; i < len; ++i) { out.setSample (0, i, sig (0, i)); out.setSample (1, i, sig (1, i)); }
     for (int s = 0; s < len; s += 512)
@@ -147,7 +147,7 @@ int main()
         // an engine that keeps running while its settings change
         struct Live
         {
-            Engine e; AnalysisBus bus; int pos = 0; Live() { e.prepare (48000, 512); }
+            Engine e; std::unique_ptr<AnalysisBus> heapBus = std::make_unique<AnalysisBus>(); AnalysisBus& bus = *heapBus; int pos = 0; Live() { e.prepare (48000, 512); }   // the bus is ~0.9 MB: too big for a 1 MB Windows stack
             std::vector<float> go (const EngineParams& p, std::function<float (int)> f, int count)
             {
                 std::vector<float> out; juce::AudioBuffer<float> b (2, 512);
