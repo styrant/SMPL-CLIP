@@ -22,6 +22,8 @@ struct Ctx
     bool mb() const { return get ("mb") > 0.5f; }
     bool three() const { return get ("bands") > 0.5f; }
     std::vector<int> bands() const { return three() ? std::vector<int> { 0, 1, 2 } : std::vector<int> { 0, 2 }; }
+    int soloBand() const { const int b = (int) get ("solo") - 1; return mb() && b >= 0 && (b != 1 || three()) ? b : -1; }   // -1: nothing soloed
+    std::function<void (int)> selectBand;            // makes a band the one being edited (knobs, solo and views follow)
     int focusBand() const { return mb() && tab == 2 ? editBand : -1; }
 };
 
@@ -175,7 +177,7 @@ public:
         g.setColour ((on ? onText : ctx.pal.label).withMultipliedAlpha (enabledFlag ? 1.0f : 0.35f));
         g.setFont (monoFont (11.0f, true)); g.drawText (text, b, juce::Justification::centred);
     }
-    void mouseUp (const juce::MouseEvent& e) override { if (enabledFlag && e.mouseWasClicked() && onClick) { onClick(); repaint(); } }
+    void mouseUp (const juce::MouseEvent& e) override { if (enabledFlag && getLocalBounds().contains (e.getPosition()) && onClick) { onClick(); repaint(); } }
 private:
     Ctx& ctx;
 };

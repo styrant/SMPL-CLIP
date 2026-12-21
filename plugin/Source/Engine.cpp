@@ -40,6 +40,9 @@ void Engine::prepare (double sampleRate, int block)
         oversamplers[(size_t) i] = std::make_unique<juce::dsp::Oversampling<float>> (2, (size_t) i,
             juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, true);
         oversamplers[(size_t) i]->initProcessing ((size_t) maxBlock);
+        soloOversamplers[(size_t) i] = std::make_unique<juce::dsp::Oversampling<float>> (2, (size_t) i,
+            juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, true);
+        soloOversamplers[(size_t) i]->initProcessing ((size_t) maxBlock);
         // measure the up/down chain's passband gain once (JUCE's cascade is ~0.04 dB low at 16x) and correct it
         juce::dsp::Oversampling<float> probe (1, (size_t) i, juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, true);
         probe.initProcessing (512);
@@ -60,51 +63,71 @@ void Engine::prepare (double sampleRate, int block)
     }
     juce::dsp::ProcessSpec spec { sr, (juce::uint32) maxBlock, 1 };
     for (auto& ch : tone) for (auto& f : ch) f.prepare (spec);
-    pre.setSize (2, maxBlock); workBuf.setSize (2, maxBlock);
+    pre.setSize (2, maxBlock); workBuf.setSize (2, maxBlock); soloBuf.setSize (2, maxBlock);
     delayLen = latencyFor (4) + maxBlock + 2;
     dryDelayBuf.setSize (2, delayLen); preDelayBuf.setSize (2, delayLen);
     for (int j = 0; j < 3; ++j) { bandInAbs[j].assign ((size_t) maxBlock, 0); bandOutAbs[j].assign ((size_t) maxBlock, 0); }
     sumAbs.assign ((size_t) maxBlock, 0); finalAbs.assign ((size_t) maxBlock, 0);
     driveGain.reset (sr, 0.02); outGain.reset (sr, 0.02); bypassGain.reset (sr, 0.2);
     bypassGain.setCurrentAndTargetValue (1.0f);
-    curOs = -1; toneDirty = true; lastSlope = -1;
+    for (auto* q : { &rCeil, &rKnee, &rbGain[0], &rbGain[1], &rbGain[2], &rbCeil[0], &rbCeil[1], &rbCeil[2], &rbKnee[0], &rbKnee[1], &rbKnee[2], &pathFade, &toneMix })
+    {
+        q->v.reset (sr, 0.02); q->buf.assign ((size_t) maxBlock, 0);
+    }
+    curOs = -1; toneDirty = true; snap = true;
+    updateTone ({});   // sizes the coefficient storage here, so the audio thread never allocates
+    toneDirty = true;
     reset();
 }
 
 void Engine::reset()
 {
     for (auto& o : oversamplers) if (o) o->reset();
+    for (auto& o : soloOversamplers) if (o) o->reset();
     for (auto& ch : tone) for (auto& f : ch) f.reset();
-    for (int c = 0; c < 2; ++c) { xoA[(size_t) c].reset(); xoB[(size_t) c].reset(); xoAP[(size_t) c].reset(); }
+    for (auto& q : paths) q.resetFilters();
     dryDelayBuf.clear(); preDelayBuf.clear(); delayWrite = 0;
     rmsOut = rmsDry = 0; acc = {}; accCount = 0;
 }
 
-void Engine::updateFilters (const EngineParams& p, double rate)
+void Engine::Path::setFreqs (double f1, double f2, double rate)
 {
-    if (p.xo1 != lastXo1 || p.xo2 != lastXo2 || p.slope != lastSlope || rate != lastRate)
-    {
-        for (int c = 0; c < 2; ++c)
-        {
-            xoA[(size_t) c].set (p.xo1, p.slope, rate);
-            xoB[(size_t) c].set (p.xo2, p.slope, rate);
-            xoAP[(size_t) c].set (p.xo2, p.slope, rate);
-        }
-        lastXo1 = p.xo1; lastXo2 = p.xo2; lastSlope = p.slope; lastRate = rate;
-    }
+    if (! mb || (f1 == lastXo1 && f2 == lastXo2 && rate == lastRate)) return;
+    for (size_t c = 0; c < 2; ++c) { xoA[c].set (f1, slope, rate); xoB[c].set (f2, slope, rate); xoAP[c].set (f2, slope, rate); }
+    lastXo1 = f1; lastXo2 = f2; lastRate = rate;
+}
+
+void Engine::updateTone (const EngineParams& p)
+{
+    using Coefs = juce::dsp::IIR::ArrayCoefficients<float>;
     for (int b = 0; b < 3; ++b)
     {
         auto& t = p.tone[b];
         if (! toneDirty && t.f == lastTone[b].f && t.g == lastTone[b].g && t.q == lastTone[b].q) continue;
         const float gain = juce::Decibels::decibelsToGain (t.g);
-        typename juce::dsp::IIR::Coefficients<float>::Ptr c;
-        if (b == 0)      c = juce::dsp::IIR::Coefficients<float>::makeLowShelf (sr, t.f, t.q, gain);
-        else if (b == 1) c = juce::dsp::IIR::Coefficients<float>::makePeakFilter (sr, t.f, t.q, gain);
-        else             c = juce::dsp::IIR::Coefficients<float>::makeHighShelf (sr, t.f, t.q, gain);
-        for (auto& ch : tone) *ch[(size_t) b].coefficients = *c;
+        const auto c = b == 0 ? Coefs::makeLowShelf (sr, t.f, t.q, gain) : b == 1 ? Coefs::makePeakFilter (sr, t.f, t.q, gain) : Coefs::makeHighShelf (sr, t.f, t.q, gain);
+        for (auto& ch : tone) *ch[(size_t) b].coefficients = c;
         lastTone[b] = t;
     }
     toneDirty = false;
+}
+
+// One sample through one clipper layout. vi / vo receive the band levels before / after their clippers.
+float Engine::clipPath (Path& path, int ch, int i, float x, float* vi, float* vo) noexcept
+{
+    const auto n = (size_t) i, c = (size_t) ch;
+    if (! path.mb) return clipS (x, rCeil.buf[n], rKnee.buf[n]);
+    float lo, rest, mi = 0, hi;
+    path.xoA[c].split (x, lo, rest);
+    if (path.three)
+    {
+        path.xoB[c].split (rest, mi, hi);
+        if (path.slope != 6) { float a, b; path.xoAP[c].split (lo, a, b); lo = a + b; }
+    }
+    else hi = rest;
+    vi[0] = lo * rbGain[0].buf[n]; vi[1] = mi * rbGain[1].buf[n]; vi[2] = hi * rbGain[2].buf[n];
+    for (int b = 0; b < 3; ++b) vo[b] = clipS (vi[b], rbCeil[b].buf[n], rbKnee[b].buf[n]);
+    return clipS (vo[0] + vo[1] + vo[2], rCeil.buf[n], rKnee.buf[n]);
 }
 
 void Engine::process (juce::AudioBuffer<float>& buffer, const EngineParams& p, AnalysisBus* bus)
@@ -116,17 +139,34 @@ void Engine::process (juce::AudioBuffer<float>& buffer, const EngineParams& p, A
     if (p.osIndex != curOs)
     {
         curOs = p.osIndex; latency = latencyFor (curOs);
-        if (oversamplers[(size_t) curOs]) oversamplers[(size_t) curOs]->reset();
-        lastSlope = -1; for (int c = 0; c < 2; ++c) { xoA[(size_t) c].reset(); xoB[(size_t) c].reset(); xoAP[(size_t) c].reset(); }
+        for (auto* o : { &oversamplers, &soloOversamplers }) if ((*o)[(size_t) curOs]) (*o)[(size_t) curOs]->reset();
+        for (auto& q : paths) q.resetFilters();
         if (bus) bus->latencyMs = (float) (latency * 1000.0 / sr);
     }
     const int L = 1 << curOs;
-    const double rate = sr * L;
-    updateFilters (p, rate);
+    updateTone (p);
 
-    const float c = juce::Decibels::decibelsToGain (p.ceiling), k = p.knee;
-    driveGain.setTargetValue (juce::Decibels::decibelsToGain (p.drive));
-    outGain.setTargetValue (juce::Decibels::decibelsToGain (p.output + (p.link ? -p.ceiling : 0.0f)));
+    // clipper layout: a change is crossfaded over 20 ms
+    const bool three = p.bands == 3;
+    if (! paths[curPath].sameLayout (p.mb, three, p.slope) && (snap || ! pathFade.v.isSmoothing()))
+    {
+        curPath ^= 1; paths[curPath].setLayout (p.mb, three, p.slope);
+        pathFade.v.setCurrentAndTargetValue (0.0f);
+    }
+    auto& path = paths[curPath]; auto& oldPath = paths[curPath ^ 1];
+    for (auto& q : paths) q.setFreqs (p.xo1, p.xo2, sr * L);
+
+    // targets; ramped over 20 ms, except on the first block, which starts right on them
+    auto aim = [this] (juce::SmoothedValue<float>& v, float t) { if (snap) v.setCurrentAndTargetValue (t); else v.setTargetValue (t); };
+    auto gain = [] (float d) { return juce::Decibels::decibelsToGain (d); };
+    if (p.toneOn && ! toneMix.v.isSmoothing() && toneMix.v.getCurrentValue() <= 0.0f)   // coming back on: no leftovers from last time
+        for (auto& ch : tone) for (auto& f : ch) f.reset();
+    aim (driveGain, gain (p.drive)); aim (outGain, gain (p.output + (p.link ? -p.ceiling : 0.0f)));
+    aim (rCeil.v, gain (p.ceiling)); aim (rKnee.v, p.knee); aim (pathFade.v, 1.0f); aim (toneMix.v, p.toneOn ? 1.0f : 0.0f);
+    for (int b = 0; b < 3; ++b) { aim (rbGain[b].v, gain (p.band[b].drive)); aim (rbCeil[b].v, gain (p.band[b].ceiling)); aim (rbKnee[b].v, p.band[b].knee); }
+    snap = false;
+    const bool fading = pathFade.v.isSmoothing(), toneActive = toneMix.v.isSmoothing() || p.toneOn;
+    for (auto* q : { &rCeil, &rKnee, &rbGain[0], &rbGain[1], &rbGain[2], &rbCeil[0], &rbCeil[1], &rbCeil[2], &rbKnee[0], &rbKnee[1], &rbKnee[2], &pathFade, &toneMix }) q->fill (n);
 
     const float* inL = buffer.getReadPointer (0);
     const float* inR = buffer.getReadPointer (nCh > 1 ? 1 : 0);
@@ -140,14 +180,16 @@ void Engine::process (juce::AudioBuffer<float>& buffer, const EngineParams& p, A
         else      { pa[i] = l * g;               pb[i] = r * g; }
     }
     // tone (pre-clip EQ)
-    if (p.toneOn)
+    if (toneActive)
         for (int ch = 0; ch < 2; ++ch)
-            for (int b = 0; b < 3; ++b)
-                if (std::abs (p.tone[b].g) > 0.01f)
-                {
-                    auto* d = pre.getWritePointer (ch);
-                    for (int i = 0; i < n; ++i) d[i] = tone[(size_t) ch][(size_t) b].processSample (d[i]);
-                }
+        {
+            auto* d = pre.getWritePointer (ch); auto& f = tone[(size_t) ch];
+            for (int i = 0; i < n; ++i)
+            {
+                const float wet = f[2].processSample (f[1].processSample (f[0].processSample (d[i]))), m = toneMix.buf[(size_t) i];
+                d[i] = m >= 1.0f ? wet : d[i] + m * (wet - d[i]);
+            }
+        }
 
     // keep the clipper input for delta / display, then clip a copy
     auto& work = workBuf;
@@ -159,45 +201,50 @@ void Engine::process (juce::AudioBuffer<float>& buffer, const EngineParams& p, A
     for (int j = 0; j < 3; ++j) { std::fill_n (bandInAbs[j].begin(), n, 0.0f); std::fill_n (bandOutAbs[j].begin(), n, 0.0f); }
     std::fill_n (sumAbs.begin(), n, 0.0f); std::fill_n (finalAbs.begin(), n, 0.0f);
 
-    const bool three = p.bands == 3;
-    const bool soloing = p.mb && p.solo >= 0 && (three || p.solo != 1);
-    float bg[3], bc[3], bk[3];
-    for (int b = 0; b < 3; ++b) { bg[b] = juce::Decibels::decibelsToGain (p.band[b].drive); bc[b] = juce::Decibels::decibelsToGain (p.band[b].ceiling); bk[b] = p.band[b].knee; }
+    // band solo (and band solo delta) is taken off beside the mix, which carries on to the meters and level matching
+    const bool soloing = path.mb && p.solo >= 0 && (path.three || p.solo != 1);
+    auto soloBlock = juce::dsp::AudioBlock<float> (soloBuf).getSubBlock (0, (size_t) n);
+    auto soloUp = soloBlock;
+    if (soloing)
+    {
+        soloBlock.clear();
+        if (L > 1)
+        {
+            if (! wasSoloing) soloOversamplers[(size_t) curOs]->reset();
+            soloUp = soloOversamplers[(size_t) curOs]->processSamplesUp (soloBlock);
+        }
+    }
+    wasSoloing = soloing;
 
     for (int ch = 0; ch < 2; ++ch)
     {
         float* d = up.getChannelPointer ((size_t) ch);
+        float* sd = soloing ? soloUp.getChannelPointer ((size_t) ch) : nullptr;
         for (int j = 0; j < upN; ++j)
         {
-            const float x = d[j];
-            if (p.mb)
+            const float x = d[j]; const int base = juce::jmin (n - 1, j >> curOs);
+            float vi[3] {}, vo[3] {};
+            float y = clipPath (path, ch, base, x, vi, vo);
+            if (path.mb)
             {
-                float lo, rest, mi = 0, hi;
-                xoA[(size_t) ch].split (x, lo, rest);
-                if (three)
-                {
-                    xoB[(size_t) ch].split (rest, mi, hi);
-                    if (p.slope != 6) { float a, b; xoAP[(size_t) ch].split (lo, a, b); lo = a + b; }
-                }
-                else hi = rest;
-                const float v0 = lo * bg[0], v1 = mi * bg[1], v2 = hi * bg[2];
-                const float c0 = clipS (v0, bc[0], bk[0]), c1 = clipS (v1, bc[1], bk[1]), c2 = clipS (v2, bc[2], bk[2]);
-                const float sum = c0 + c1 + c2, y = clipS (sum, c, k);
-                const int base = juce::jmin (n - 1, j >> curOs);
-                const float vi[3] = { v0, v1, v2 }, vo[3] = { c0, c1, c2 };
                 for (int b = 0; b < 3; ++b)
                 {
                     bandInAbs[b][(size_t) base]  = std::max (bandInAbs[b][(size_t) base],  std::abs (vi[b]));
                     bandOutAbs[b][(size_t) base] = std::max (bandOutAbs[b][(size_t) base], std::abs (vo[b]));
                 }
-                sumAbs[(size_t) base]   = std::max (sumAbs[(size_t) base],   std::abs (sum));
+                sumAbs[(size_t) base]   = std::max (sumAbs[(size_t) base],   std::abs (vo[0] + vo[1] + vo[2]));
                 finalAbs[(size_t) base] = std::max (finalAbs[(size_t) base], std::abs (y));
-                if (soloing) { const int sb = p.solo; d[j] = p.delta ? vi[sb] - vo[sb] : vo[sb]; }  // band solo / band solo delta
-                else d[j] = y;
+                if (soloing) sd[j] = p.delta ? vi[p.solo] - vo[p.solo] : vo[p.solo];
             }
-            else d[j] = clipS (x, c, k);
+            if (fading)
+            {
+                float a[3], b[3]; const float yOld = clipPath (oldPath, ch, base, x, a, b);
+                y = yOld + pathFade.buf[(size_t) base] * (y - yOld);
+            }
+            d[j] = y;
         }
     }
+    if (soloing && L > 1) { soloOversamplers[(size_t) curOs]->processSamplesDown (soloBlock); soloBlock.multiplyBy (osGainComp[(size_t) curOs]); }
     if (L > 1) { oversamplers[(size_t) curOs]->processSamplesDown (block); block.multiplyBy (osGainComp[(size_t) curOs]); }
 
     const double alpha = 1.0 - std::exp (-1.0 / (0.6 * sr));
@@ -215,21 +262,33 @@ void Engine::process (juce::AudioBuffer<float>& buffer, const EngineParams& p, A
         const float qa = preDelayBuf.getSample (0, r), qb = preDelayBuf.getSample (1, r);
         delayWrite = (delayWrite + 1) % delayLen;
 
+        const float c = rCeil.buf[(size_t) i];
         float ya = wa[i], yb = wb[i], yL, yR, pL, pR;
         if (p.ms) { yL = ya + yb; yR = ya - yb; pL = qa + qb; pR = qa - qb; }
         else      { yL = ya; yR = yb; pL = qa; pR = qb; }
-        if (p.safety && ! (soloing && p.delta)) { yL = juce::jlimit (-c, c, yL); yR = juce::jlimit (-c, c, yR); if (! p.ms) { ya = yL; yb = yR; } }
+        if (p.safety) { yL = juce::jlimit (-c, c, yL); yR = juce::jlimit (-c, c, yR); if (! p.ms) { ya = yL; yb = yR; } }
+
+        // what is heard: the mix, or one band alone
+        float hL = yL, hR = yR, ha = ya, hb = yb;
+        if (soloing)
+        {
+            ha = soloBuf.getSample (0, i); hb = soloBuf.getSample (1, i);
+            if (p.ms) { hL = ha + hb; hR = ha - hb; } else { hL = ha; hR = hb; }
+            if (p.safety && ! p.delta) { hL = juce::jlimit (-c, c, hL); hR = juce::jlimit (-c, c, hR); if (! p.ms) { ha = hL; hb = hR; } }
+        }
 
         const float og = outGain.getNextValue();
         rmsOut += alpha * ((yL * yL + yR * yR) * og * og - rmsOut);
         rmsDry += alpha * ((dL * dL + dR * dR) - rmsDry);
-        bypassGain.setTargetValue ((float) juce::jlimit (0.05, 8.0, std::sqrt (rmsOut / std::max (rmsDry, 1e-12))));
+        if (rmsDry > 1e-9)   // hold the last match through silence
+            bypassGain.setTargetValue ((float) juce::jlimit (0.05, 8.0, std::sqrt (rmsOut / rmsDry)));
         const float bgain = bypassGain.getNextValue();
 
         float outLv, outRv;
-        if (p.bypass)     { outLv = dL * bgain;  outRv = dR * bgain; }
+        if (p.hostBypass) { outLv = dL;          outRv = dR; }
+        else if (p.bypass) { outLv = dL * bgain;  outRv = dR * bgain; }
         else if (p.delta && ! soloing) { outLv = pL - yL; outRv = pR - yR; }
-        else              { outLv = yL * og;     outRv = yR * og; }
+        else              { outLv = hL * og;     outRv = hR * og; }
         oL[i] = outLv; if (oR) oR[i] = outRv;
 
         if (bus)
@@ -239,10 +298,10 @@ void Engine::process (juce::AudioBuffer<float>& buffer, const EngineParams& p, A
             for (int b = 0; b < 3; ++b) { acc.bandIn[b] = std::max (acc.bandIn[b], bandInAbs[b][(size_t) i]); acc.bandOut[b] = std::max (acc.bandOut[b], bandOutAbs[b][(size_t) i]); }
             acc.sumIn = std::max (acc.sumIn, sumAbs[(size_t) i]); acc.finalOut = std::max (acc.finalOut, finalAbs[(size_t) i]);
             acc.dryPeak = std::max ({ acc.dryPeak, std::abs (dL), std::abs (dR) });
-            acc.outL = std::max (acc.outL, std::abs (yL)); acc.outR = std::max (acc.outR, std::abs (yR));
-            acc.chA = std::max (acc.chA, std::abs (ya)); acc.chB = std::max (acc.chB, std::abs (yb));
+            acc.outL = std::max (acc.outL, std::abs (hL)); acc.outR = std::max (acc.outR, std::abs (hR));
+            acc.chA = std::max (acc.chA, std::abs (ha)); acc.chB = std::max (acc.chB, std::abs (hb));
             if (++accCount >= BIN) { bus->bins.push (acc); acc = {}; accCount = 0; }
-            bus->spectrum.push ((yL + yR) * 0.5f);
+            bus->spectrum.push ((hL + hR) * 0.5f);
             if (++dotCount >= 3) { dotCount = 0; bus->dots.push ({ std::max (std::abs (qa), std::abs (qb)), std::abs (std::abs (qa) >= std::abs (qb) ? ya : yb) }); }
         }
     }

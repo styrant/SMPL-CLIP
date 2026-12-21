@@ -18,33 +18,53 @@ bool SmplClipProcessor::isBusesLayoutSupported (const BusesLayout& layouts) cons
 void SmplClipProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     engine.prepare (sampleRate, juce::jmax (samplesPerBlock, 32));
-    const int lat = engine.latencyFor ((int) get (ID::os));
+    const int lat = engine.latencyFor ((int) raw.os->load());
     setLatencySamples (lat); reportedLatency = lat;
+}
+
+SmplClipProcessor::Raw::Raw (juce::AudioProcessorValueTreeState& s)
+{
+    auto v = [&s] (const juce::String& id) { return s.getRawParameterValue (id); };
+    drive = v (ID::drive); ceiling = v (ID::ceiling); knee = v (ID::knee); output = v (ID::output);
+    link = v (ID::link); delta = v (ID::delta); bypass = v (ID::bypass); mb = v (ID::mb); bands = v (ID::bands);
+    slope = v (ID::slope); xo1 = v (ID::xo1); xo2 = v (ID::xo2); toneOn = v (ID::toneOn); os = v (ID::os);
+    stereo = v (ID::stereo); safety = v (ID::safety); solo = v (ID::solo);
+    for (int b = 0; b < 3; ++b)
+    {
+        band[b] = { v (ID::band (b, "drive")), v (ID::band (b, "ceiling")), v (ID::band (b, "knee")) };
+        tone[b] = { v (ID::tone (b, "freq")), v (ID::tone (b, "gain")), v (ID::tone (b, "q")) };
+    }
 }
 
 EngineParams SmplClipProcessor::readParams() const
 {
     EngineParams p;
-    p.drive = get (ID::drive); p.ceiling = get (ID::ceiling); p.knee = get (ID::knee); p.output = get (ID::output);
-    p.link = get (ID::link) > 0.5f; p.delta = get (ID::delta) > 0.5f; p.bypass = get (ID::bypass) > 0.5f;
-    p.mb = get (ID::mb) > 0.5f; p.bands = get (ID::bands) > 0.5f ? 3 : 2;
-    const int s = (int) get (ID::slope); p.slope = s == 0 ? 6 : s == 1 ? 12 : 24;
-    p.xo1 = get (ID::xo1); p.xo2 = juce::jmax (get (ID::xo2), p.xo1 * 2.0f);
+    auto on = [] (Raw::V v) { return v->load() > 0.5f; };
+    p.drive = *raw.drive; p.ceiling = *raw.ceiling; p.knee = *raw.knee; p.output = *raw.output;
+    p.link = on (raw.link); p.delta = on (raw.delta); p.bypass = on (raw.bypass);
+    p.mb = on (raw.mb); p.bands = on (raw.bands) ? 3 : 2;
+    const int s = (int) raw.slope->load(); p.slope = s == 0 ? 6 : s == 1 ? 12 : 24;
+    p.xo1 = *raw.xo1; p.xo2 = juce::jmax (raw.xo2->load(), p.xo1 * 2.0f);
     for (int b = 0; b < 3; ++b)
     {
-        p.band[b] = { get (ID::band (b, "drive")), get (ID::band (b, "ceiling")), get (ID::band (b, "knee")) };
-        p.tone[b] = { get (ID::tone (b, "freq")), get (ID::tone (b, "gain")), get (ID::tone (b, "q")) };
+        p.band[b] = { *raw.band[b].drive, *raw.band[b].ceiling, *raw.band[b].knee };
+        p.tone[b] = { *raw.tone[b].freq, *raw.tone[b].gain, *raw.tone[b].q };
     }
-    p.toneOn = get (ID::toneOn) > 0.5f; p.osIndex = (int) get (ID::os);
-    p.ms = get (ID::stereo) > 0.5f; p.safety = get (ID::safety) > 0.5f;
-    p.solo = (int) get (ID::solo) - 1;
+    p.toneOn = on (raw.toneOn); p.osIndex = (int) raw.os->load();
+    p.ms = on (raw.stereo); p.safety = on (raw.safety);
+    p.solo = (int) raw.solo->load() - 1;
     return p;
 }
 
-void SmplClipProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void SmplClipProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) { run (buffer, false); }
+
+// The DAW's bypass: same latency as when active, so the track stays in time.
+void SmplClipProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) { run (buffer, true); }
+
+void SmplClipProcessor::run (juce::AudioBuffer<float>& buffer, bool hostBypass)
 {
     juce::ScopedNoDenormals noDenormals;
-    const auto p = readParams();
+    auto p = readParams(); p.hostBypass = hostBypass;
     const int lat = engine.latencyFor (p.osIndex);
     if (lat != reportedLatency.load()) { reportedLatency = lat; setLatencySamples (lat); }
 
@@ -92,6 +112,10 @@ void SmplClipProcessor::getStateInformation (juce::MemoryBlock& dest)
     juce::ValueTree root ("SMPLCLIP");
     root.appendChild (apvts.copyState(), nullptr);
     root.appendChild (view.createCopy(), nullptr);
+    juce::ValueTree slots ("SLOTS");   // the A/B slot that is not showing; the one that is, is PARAMS
+    slots.setProperty ("current", currentSlot, nullptr);
+    if (const auto& other = currentSlot == 0 ? slotB : slotA; other.isValid()) slots.appendChild (other.createCopy(), nullptr);
+    root.appendChild (slots, nullptr);
     if (auto xml = root.createXml()) copyXmlToBinary (*xml, dest);
 }
 
@@ -101,7 +125,16 @@ void SmplClipProcessor::setStateInformation (const void* data, int size)
     {
         auto root = juce::ValueTree::fromXml (*xml);
         auto params = root.getChildWithName (apvts.state.getType());
-        if (params.isValid()) apvts.replaceState (params);
+        if (params.isValid())
+        {
+            apvts.replaceState (params.createCopy());
+            undo.clearUndoHistory();
+            const auto slots = root.getChildWithName ("SLOTS");   // missing in sessions saved before 1.0.2
+            currentSlot = (int) slots.getProperty ("current", 0) == 1 ? 1 : 0;
+            auto other = slots.getChildWithName (apvts.state.getType());
+            (currentSlot == 0 ? slotA : slotB) = params.createCopy();
+            (currentSlot == 0 ? slotB : slotA) = other.isValid() ? other.createCopy() : juce::ValueTree();
+        }
         auto v = root.getChildWithName ("VIEW");
         if (v.isValid()) view.copyPropertiesFrom (v, nullptr);
     }

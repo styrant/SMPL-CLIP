@@ -29,7 +29,7 @@ struct GuiModel
         float s; while (bus.spectrum.pop (s)) { specRing[(size_t) specHead] = s; specHead = (specHead + 1) % FN; }
     }
     void setFrozen (bool f) { if (f && ! isFrozen) { frozen = hist; frozenHead = head; } isFrozen = f; }
-    const Bin& at (int64_t idx) const { static Bin empty; if (idx < 0) return empty; return isFrozen ? frozen[(size_t) (idx % H)] : hist[(size_t) (idx % H)]; }
+    const Bin& at (int64_t idx) const { static const Bin empty; if (idx < 0 || idx < now() - H) return empty; return isFrozen ? frozen[(size_t) (idx % H)] : hist[(size_t) (idx % H)]; }
     int64_t now() const { return isFrozen ? frozenHead : head; }
     int binsInWindow() const { return juce::jmax (8, (int) (windowSec * sr / BIN)); }
 

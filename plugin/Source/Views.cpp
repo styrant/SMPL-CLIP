@@ -94,10 +94,10 @@ void ScopeBase::bandEnvelopes (Graphics& g, const Cols& c, float x0, std::functi
         }
 }
 
-void ScopeBase::cutFlag (Graphics& g, float x, float y, const GuiModel::Hit& h, bool unit)
+void ScopeBase::cutFlag (Graphics& g, float x, float y, const GuiModel::Hit& h, bool bandTags)
 {
-    drawTag (g, x, y, fmtDb (-h.cut) + (unit ? " dB" : ""), ctx.pal.shave, Colour (0xff1a0710), 1);
-    if (! ctx.mb() || ! ctx.overlays) return;
+    drawTag (g, x, y, fmtDb (-h.cut), ctx.pal.shave, Colour (0xff1a0710), 1);
+    if (! bandTags || ! ctx.mb() || ! ctx.overlays) return;
     std::vector<std::pair<String, Colour>> items;
     for (int j : ctx.bands()) if (h.band[j] >= 0.3f) items.push_back ({ String (BAND_NAMES[j]).substring (0, 1) + String (h.band[j], 1), ctx.pal.band[j] });
     if (items.empty()) return;
@@ -147,7 +147,7 @@ void ScopeBase::mouseDown (const MouseEvent& e)
     if (geo.knee.getDistanceFrom (e.position) < 12) { dragMode = 3; dragId = ID::knee; }
     else
     {
-        for (auto& b : geo.bandY) if (std::abs (e.position.y - b.second) < 7) { dragMode = 2; dragId = ID::band (b.first, "ceiling"); ctx.editBand = b.first; break; }
+        for (auto& b : geo.bandY) if (std::abs (e.position.y - b.second) < 7) { dragMode = 2; dragId = ID::band (b.first, "ceiling"); if (b.first != ctx.editBand && ctx.selectBand) ctx.selectBand (b.first); break; }
         if (! dragMode) for (auto y : geo.ceilY) if (std::abs (e.position.y - y) < 9) { dragMode = 1; dragId = ID::ceiling; break; }
     }
     if (dragMode) ctx.begin (dragId);
@@ -233,7 +233,7 @@ void LvlView::paint (Graphics& g)
         for (auto& hit : ctx.model.hits (c.start, c.start + ctx.model.binsInWindow()))
         {
             const float x = padL + (float) ((double) hit.idx / c.bpp - c.col0); if (x < padL + 30 || x > w - 120) continue;
-            cutFlag (g, x, jmax (pt + 2, Y (lin2db (hit.inPk)) - 11), hit, false);
+            cutFlag (g, x, jmax (pt + 2, Y (lin2db (hit.inPk)) - 11), hit, true);
         }
     hoverReadout (g, c, padL, ph, pt, h - pb);
     stackTags (g, w - padR - 4, tags, pt + 2, h - pb - 8);
@@ -242,7 +242,10 @@ void LvlView::paint (Graphics& g)
 // ------------------------------------------------------------------ WAVE
 void WaveView::paint (Graphics& g)
 {
-    const float w = (float) getWidth(), h = (float) getHeight(), padL = 44, padR = 8, mid = (h - 10) / 2, half = mid - 16;
+    const float w = (float) getWidth(), h = (float) getHeight(), padL = 44, padR = 8;
+    // cut labels share one fixed row above the wave (two lines tall in multiband, for the band tags)
+    const bool tags2 = ctx.mb() && ctx.overlays;
+    const float lane = ! ctx.labels ? 0.0f : tags2 ? 38.0f : 24.0f, half = (h - 10 - lane) / 2 - (ctx.labels ? 6 : 16), mid = lane + (h - 10 - lane) / 2;
     auto& P = ctx.pal; g.fillAll (P.screen);
     const float ph = std::round (padL + (w - padL - padR) * 0.97f); const int n = (int) (ph - padL);
     auto c = columns (n);
@@ -261,6 +264,20 @@ void WaveView::paint (Graphics& g)
     }
     dashLine (g, padL, w - padR, mid, P.gridHi, {}); txt (g, CharPointer_UTF8 ("\xe2\x88\x92\xe2\x88\x9e"), padL - 6, mid, 2, P.slabel);
 
+    if (ctx.labels) { g.setColour (P.grid); g.fillRect (padL, lane - 1, w - padL - padR, 1.0f); }
+    auto xOf = [&] (const GuiModel::Hit& hit) { return padL + (float) ((double) hit.idx / c.bpp - c.col0); };
+    // hits that get a label: where two would collide, the bigger cut keeps its place
+    auto place = [&] (float left, float gap, std::function<float (const GuiModel::Hit&)> amount)
+    {
+        auto all = ctx.model.hits (c.start, c.start + ctx.model.binsInWindow());
+        std::vector<GuiModel::Hit> keep;
+        all.erase (std::remove_if (all.begin(), all.end(), [&] (auto& hit) { return xOf (hit) < left + gap / 2 || xOf (hit) > ph - 24 || amount (hit) < 0.15f; }), all.end());
+        std::stable_sort (all.begin(), all.end(), [&] (auto& p, auto& r) { return amount (p) > amount (r); });
+        for (auto& hit : all) if (std::none_of (keep.begin(), keep.end(), [&] (auto& k) { return std::abs (xOf (k) - xOf (hit)) < gap; })) keep.push_back (hit);
+        return keep;
+    };
+    auto leader = [&] (float x, float yTop) { g.setColour (P.shave.withAlpha (0.35f)); g.fillRect (std::round (x), lane, 1.0f, jmax (0.0f, yTop - lane)); };
+
     const int fb = ctx.focusBand();
     if (fb >= 0)
     {
@@ -273,9 +290,15 @@ void WaveView::paint (Graphics& g)
         }
         for (float s : { 1.f, -1.f }) dashLine (g, padL, w - padR, Y (s * db2lin (db)), col, std::vector<float> (BAND_DASH[fb], BAND_DASH[fb] + BAND_DASH_N[fb]), 2.0f);
         geo.ceilY.clear(); geo.bandY = { { fb, Y (db2lin (db)) }, { fb, Y (-db2lin (db)) } };
-        drawTag (g, padL + 6, 14, String (BAND_NAMES[fb]) + " BAND ONLY", col, P.ink, 0);
+        if (ctx.labels)
+            for (auto& hit : place (padL + 104, 46, [&] (const GuiModel::Hit& t) { return t.band[fb]; }))
+            {
+                leader (xOf (hit), Y (ctx.model.at (hit.idx).bandIn[fb]));
+                drawTag (g, xOf (hit), lane / 2 - 1, fmtDb (-hit.band[fb]), P.shave, Colour (0xff1a0710), 1);
+            }
+        drawTag (g, padL + 6, ctx.labels ? lane / 2 - 1 : 14, String (BAND_NAMES[fb]) + " BAND ONLY", col, P.ink, 0);
         g.setColour (P.stext.withAlpha (0.35f)); g.fillRect (ph, 8.0f, 1.0f, h - 20);
-        stackTags (g, w - padR - 2, { { Y (db2lin (db)) - 10, String (BAND_NAMES[fb]).substring (0, 1) + " " + fmtDb (db), col, P.ink } }, 10, mid - 12);
+        stackTags (g, w - padR - 2, { { Y (db2lin (db)) - 10, String (BAND_NAMES[fb]).substring (0, 1) + " " + fmtDb (db), col, P.ink } }, lane + 10, mid - 12);
         return;
     }
     for (int x = 0; x < n; ++x)
@@ -292,17 +315,24 @@ void WaveView::paint (Graphics& g)
     auto bt = bandLines (g, padL, w - padR, [&] (float d, int sg) { return Y (sg * db2lin (d)); }, true, { Y (cl) }); tags.insert (tags.end(), bt.begin(), bt.end());
     g.setColour (P.stext.withAlpha (0.35f)); g.fillRect (ph, 8.0f, 1.0f, h - 20);
     if (ctx.labels)
-        for (auto& hit : ctx.model.hits (c.start, c.start + ctx.model.binsInWindow()))
+    {
+        const auto keep = place (padL, 46, [] (const GuiModel::Hit& t) { return t.cut; });   // biggest cut first
+        std::vector<float> tagged;
+        for (auto& hit : keep)
         {
-            const float x = padL + (float) ((double) hit.idx / c.bpp - c.col0); if (x < padL + 4) continue;
-            const auto& B = ctx.model.at (hit.idx);
+            const float x = xOf (hit); const auto& B = ctx.model.at (hit.idx);
             const float yi = Y (hit.sign * hit.inPk), yo = Y (hit.sign * jmax (B.outMax, -B.outMin));
+            leader (x, Y (B.inMax));
             g.setColour (P.stext); g.drawLine (x + 0.5f, yi, x + 0.5f, yo); g.drawLine (x - 3, yi, x + 4, yi); g.drawLine (x - 3, yo, x + 4, yo);
-            cutFlag (g, x, hit.sign > 0 ? jmax (10.0f, yi - 12) : jmin (h - 40, yi + 12), hit, true);
+            // band tags are wider than the number, so with close hits only the bigger ones carry them
+            const bool room = x > padL + 46 && x < ph - 24 && std::none_of (tagged.begin(), tagged.end(), [&] (float t) { return std::abs (t - x) < 92; });
+            if (room) tagged.push_back (x);
+            cutFlag (g, x, 11, hit, room);
         }
+    }
     g.setColour (P.shave.withAlpha (0.75f)); for (int x = 0; x < n; ++x) if (c.cl[(size_t) x]) g.fillRect (padL + x, h - 6, 1.0f, 4.0f);
-    hoverReadout (g, c, padL, ph, 8, h - 10);
-    stackTags (g, w - padR - 2, tags, 10, mid - 12);
+    hoverReadout (g, c, padL, ph, lane + 8, h - 10);
+    stackTags (g, w - padR - 2, tags, lane + 10, mid - 12);
 }
 
 // ------------------------------------------------------------------ CURVE
@@ -380,7 +410,7 @@ void MeterView::paint (Graphics& g)
     for (int i = 1; i <= n1; ++i) { const auto& B = m.at (m.now() - i); ip = jmax (ip, B.dryPeak); oL = jmax (oL, B.outL); oR = jmax (oR, B.outR); pa = jmax (pa, B.chA); pbk = jmax (pbk, B.chB); }
     const float ceilDb = ctx.get (ID::ceiling), og = db2lin (ctx.get (ID::output) + (ctx.get (ID::link) > 0.5f ? -ceilDb : 0.0f));
     // while monitoring Delta or a band solo the output is not the mix, so the over-ceiling warning does not apply
-    const bool monitoring = ctx.get (ID::delta) > 0.5f || (ctx.mb() && ctx.get (ID::solo) > 0.5f);
+    const bool monitoring = ctx.get (ID::delta) > 0.5f || ctx.soloBand() >= 0;
     const float over = monitoring ? 0.0f : lin2db (jmax (oL, oR)) - ceilDb, outDb = lin2db (jmax (oL, oR) * og);
     const bool ms = ctx.get (ID::stereo) > 0.5f;
     auto T = [&] (const String& s, float x, float y, Colour c, float sz, bool bold = false) { g.setColour (c); g.setFont (monoFont (sz, bold)); g.drawText (s, Rectangle<float> (x - 70, y - 8, 140, 16), Justification::centred); };

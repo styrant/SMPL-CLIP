@@ -25,18 +25,22 @@ template <typename T, int N>
 class SpscRing
 {
 public:
+    // The writer never waits: old entries are overwritten, so the ring always holds the newest data
+    // even when no editor is open to read it.
     void push (const T& v) noexcept
     {
-        auto w = write.load (std::memory_order_relaxed);
-        auto r = read.load (std::memory_order_acquire);
-        if (w - r >= N) return; // full: drop
+        const auto w = write.load (std::memory_order_relaxed);
         data[(size_t) (w % N)] = v;
         write.store (w + 1, std::memory_order_release);
     }
+    // Reader side. If it has fallen behind, it skips ahead and keeps a quarter of the ring as a
+    // safety gap, far more than the writer can add while one entry is being copied.
     bool pop (T& v) noexcept
     {
+        const auto w = write.load (std::memory_order_acquire);
         auto r = read.load (std::memory_order_relaxed);
-        if (r == write.load (std::memory_order_acquire)) return false;
+        if (r == w) return false;
+        if (w - r > (uint64_t) (N - N / 4)) r = w - (uint64_t) (N - N / 4);
         v = data[(size_t) (r % N)];
         read.store (r + 1, std::memory_order_release);
         return true;

@@ -14,7 +14,7 @@ namespace
             { "Init", {} },
             { "Transparent Master", { { ID::drive, 2 }, { ID::ceiling, -1 }, { ID::knee, 0.8f }, { ID::os, 4 }, { ID::link, 1 } } },
             { "Drum Bus Punch", { { ID::drive, 8 }, { ID::ceiling, -6 }, { ID::knee, 0.3f }, { ID::os, 3 }, { ID::toneOn, 1 }, { "t0_freq", 80 }, { "t0_gain", 3 } } },
-            { "Hard & Loud", { { ID::drive, 14 }, { ID::ceiling, -3 }, { ID::knee, 0 }, { ID::os, 4 }, { ID::link, 1 } } },
+            { "Hard & Loud", { { ID::drive, 14 }, { ID::ceiling, -3 }, { ID::knee, 0 }, { ID::os, 4 }, { ID::link, 1 }, { ID::safety, 1 } } },
             { "Multiband Glue", { { ID::drive, 6 }, { ID::knee, 0.5f }, { ID::mb, 1 }, { ID::bands, 1 }, { ID::slope, 1 }, { "b0_ceiling", -8 }, { "b1_ceiling", -6 }, { "b2_ceiling", -5 }, { "b2_knee", 0.6f } } },
             { "Wide Hats (M/S)", { { ID::drive, 8 }, { ID::ceiling, -6 }, { ID::knee, 0.4f }, { ID::stereo, 1 } } } };
     }
@@ -77,13 +77,14 @@ public:
         deltaBtn.onClick = [this] { const bool on = ctx.get (ID::delta) < 0.5f; ctx.set (ID::delta, on); if (on) ctx.set (ID::bypass, 0); };
         bypassBtn.isOn = [this] { return ctx.get (ID::bypass) > 0.5f; }; bypassBtn.onColour = Colour (0xffdfe6ef); bypassBtn.onText = Colour (0xff0d1218);
         bypassBtn.onClick = [this] { const bool on = ctx.get (ID::bypass) < 0.5f; ctx.set (ID::bypass, on); if (on) ctx.set (ID::delta, 0); };
-        soloBtn.isOn = [this] { return ctx.mb() && ctx.get (ID::solo) > 0.5f; }; soloBtn.onColour = Colour (0xff8fa8ff); soloBtn.onText = Colour (0xff0d1218);
-        soloBtn.onClick = [this] { if (! ctx.mb()) return; const bool on = ctx.get (ID::solo) > 0.5f; ctx.set (ID::solo, on ? 0.0f : (float) (ctx.editBand + 1)); if (! on) ctx.set (ID::bypass, 0); };
+        soloBtn.isOn = [this] { return ctx.soloBand() >= 0; }; soloBtn.onColour = Colour (0xff8fa8ff); soloBtn.onText = Colour (0xff0d1218);
+        soloBtn.onClick = [this] { if (! ctx.mb()) return; const bool on = ctx.soloBand() >= 0; ctx.set (ID::solo, on ? 0.0f : (float) (ctx.editBand + 1)); if (! on) ctx.set (ID::bypass, 0); };
         flatBtn.onClick = [this] { for (int b = 0; b < 3; ++b) ctx.set (ID::tone (b, "gain"), 0); };
 
-        bandsSeg.getSel = [this] { return ctx.three() ? 1 : 0; }; bandsSeg.onPick = [this] (int i) { ctx.set (ID::bands, (float) i); };
+        bandsSeg.getSel = [this] { return ctx.three() ? 1 : 0; }; bandsSeg.onPick = [this] (int i) { if (i == 0 && ctx.editBand == 1) ctx.selectBand (0); ctx.set (ID::bands, (float) i); };
         slopeSeg.getSel = [this] { return (int) ctx.get (ID::slope); }; slopeSeg.onPick = [this] (int i) { ctx.set (ID::slope, (float) i); };
-        editSeg.getSel = [this] { return ctx.editBand; }; editSeg.onPick = [this] (int i) { ctx.editBand = i; if (ctx.get (ID::solo) > 0.5f) ctx.set (ID::solo, (float) (i + 1)); bindKnobs(); };
+        editSeg.getSel = [this] { return ctx.editBand; }; editSeg.onPick = [this] (int i) { ctx.selectBand (i); };
+        ctx.selectBand = [this] (int i) { ctx.editBand = i; if (ctx.soloBand() >= 0) ctx.set (ID::solo, (float) (i + 1)); bindKnobs(); };
         editSeg.colourFor = [this] (int i) { return ctx.pal.band[i]; };
         editSeg.isDisabled = [this] (int i) { return i == 1 && ! ctx.three(); };
 
@@ -118,10 +119,12 @@ public:
         {
             if (r <= 0) return;
             auto& p = ps[(size_t) r - 1];
+            ed.proc.undo.beginNewTransaction();
             for (auto* prm : ed.proc.getParameters())
                 if (auto* rp = dynamic_cast<RangedAudioParameter*> (prm))
                     if (rp->paramID != ID::delta && rp->paramID != ID::bypass) { rp->beginChangeGesture(); rp->setValueNotifyingHost (rp->getDefaultValue()); rp->endChangeGesture(); }
             for (auto& kv : p.values) ctx.set (kv.first, kv.second);
+            ed.proc.undo.beginNewTransaction();
             presetBtn.text = p.name; ed.proc.view.setProperty ("preset", p.name, nullptr); presetBtn.repaint();
         });
     }
@@ -231,19 +234,22 @@ public:
     void paintOverChildren (Graphics& g) override
     {
         const bool d = ctx.get (ID::delta) > 0.5f, b = ctx.get (ID::bypass) > 0.5f;
-        const int so = ctx.mb() ? (int) ctx.get (ID::solo) - 1 : -1;
+        const int so = ctx.soloBand();
+        // the listening label sits in the bar under the display, clear of the cut labels; nothing here covers Settings
+        const float tx = (float) (screenR.getX() + (screenR.getWidth() - 150) / 2 + 60), ty = (float) stripBtn.getBounds().getCentreY();
+        if (panel.isVisible()) g.excludeClipRegion (panel.getBounds());
         if (so >= 0 && ! b)
         {
             const String t = "SOLO " + String (BANDN[so]) + " BAND" + (d ? String (CharPointer_UTF8 (" \xc2\xb7 ONLY WHAT IT CUTS (\xce\x94)")) : String());
             g.setColour (ctx.pal.band[so]); g.drawRoundedRectangle (screenR.toFloat().expanded (2), 7, 2);
-            drawTag (g, (float) (screenR.getX() + (screenR.getWidth() - 150) / 2), (float) screenR.getY() + 16, t, ctx.pal.band[so], ctx.pal.ink, 1);
+            drawTag (g, tx, ty, t, ctx.pal.band[so], ctx.pal.ink, 1);
         }
         else if (d || b)
         {
             auto col = d ? ctx.pal.shave : ctx.pal.stext;
             g.setColour (col); g.drawRoundedRectangle (screenR.toFloat().expanded (2), 7, 2);
             const String t = d ? CharPointer_UTF8 ("LISTENING: REMOVED SIGNAL ONLY (\xce\x94)") : CharPointer_UTF8 ("LISTENING: BYPASS \xc2\xb7 LEVEL-MATCHED");
-            drawTag (g, (float) (screenR.getX() + (screenR.getWidth() - 150) / 2), (float) screenR.getY() + 16, t, col, ctx.pal.ink, 1);
+            drawTag (g, tx, ty, t, col, ctx.pal.ink, 1);
         }
         if (copyFlash > 0) drawTag (g, (float) copyBtn.getBounds().getCentreX(), (float) copyBtn.getBottom() + 12, "COPIED", ctx.pal.text, ctx.pal.ink, 1);
     }
@@ -370,9 +376,10 @@ public:
     {
         if ((float) (double) ed.proc.view.getProperty ("floor", -36.0) != ctx.floorDb) ed.proc.view.setProperty ("floor", ctx.floorDb, nullptr);
         if (copyFlash > 0) --copyFlash;
+        if (ctx.editBand == 1 && ! ctx.three()) bindKnobs();   // the mid band can also go away by undo, preset or automation
         updateTabs();
         undoBtn.enabledFlag = ed.proc.undo.canUndo(); redoBtn.enabledFlag = ed.proc.undo.canRedo();
-        { const int so = (int) ctx.get (ID::solo); const int b = so > 0 ? so - 1 : ctx.editBand; soloBtn.text = "SOLO " + String (BANDN[b]); soloBtn.onColour = ctx.pal.band[b]; soloBtn.enabledFlag = ctx.mb(); }
+        { const int so = ctx.soloBand(), b = so >= 0 ? so : ctx.editBand; soloBtn.text = "SOLO " + String (BANDN[b]); soloBtn.onColour = ctx.pal.band[b]; soloBtn.enabledFlag = ctx.mb(); }
         copyBtn.text = ed.proc.currentSlot == 0 ? CharPointer_UTF8 ("COPY A \xe2\x86\x92 B") : CharPointer_UTF8 ("COPY B \xe2\x86\x92 A");
         freezeBtn.text = ctx.model.isFrozen ? CharPointer_UTF8 ("\xe2\x96\xb6 RESUME") : CharPointer_UTF8 ("\xe2\x9d\x9a\xe2\x9d\x9a FREEZE");
         for (auto* k : { &drive, &ceiling, &knee, &output, &bd, &bc, &bk }) k->refreshText();

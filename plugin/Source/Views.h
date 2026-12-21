@@ -22,7 +22,7 @@ protected:
     Cols columns (int n) const;
     std::vector<TagItem> bandLines (juce::Graphics&, float x0, float x1, std::function<float (float, int)> yOf, bool mirror, std::vector<float> taken);
     void bandEnvelopes (juce::Graphics&, const Cols&, float x0, std::function<float (float, int)> yOf, bool mirror);
-    void cutFlag (juce::Graphics&, float x, float y, const GuiModel::Hit&, bool unit);
+    void cutFlag (juce::Graphics&, float x, float y, const GuiModel::Hit&, bool bandTags);
     void hoverReadout (juce::Graphics&, const Cols&, float padL, float ph, float top, float bot);
     void txt (juce::Graphics& g, const juce::String& s, float x, float y, int align, juce::Colour c, float size = 10.0f) const;
     void dashLine (juce::Graphics& g, float x0, float x1, float y, juce::Colour c, std::vector<float> dash, float th = 1.0f) const;

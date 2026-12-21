@@ -142,6 +142,64 @@ int main()
     check (UpdateChecker::compare ("v0.1.8", "0.1.8") == 0, "a leading v is ignored");
     check (UpdateChecker::compare ("0.2.0", "0.1.12") > 0, "0.2.0 is newer than 0.1.12");
 
+    std::printf ("\n11. Meters, settings changes and bypass (regressions found in the 1.0.1 review)\n");
+    {
+        // an engine that keeps running while its settings change
+        struct Live
+        {
+            Engine e; AnalysisBus bus; int pos = 0; Live() { e.prepare (48000, 512); }
+            std::vector<float> go (const EngineParams& p, std::function<float (int)> f, int count)
+            {
+                std::vector<float> out; juce::AudioBuffer<float> b (2, 512);
+                while (count > 0)
+                {
+                    const int n = std::min (512, count); juce::AudioBuffer<float> v (b.getArrayOfWritePointers(), 2, 0, n);
+                    for (int i = 0; i < n; ++i, ++pos) for (int c = 0; c < 2; ++c) v.setSample (c, i, f (pos));
+                    e.process (v, p, &bus); count -= n;
+                    for (int i = 0; i < n; ++i) out.push_back (v.getSample (0, i));
+                }
+                return out;
+            }
+        };
+        auto peak = [] (const std::vector<float>& v) { float m = 0; for (float x : v) m = std::max (m, std::abs (x)); return m; };
+        auto step = [] (float last, const std::vector<float>& v) { float m = 0; for (float x : v) { m = std::max (m, std::abs (x - last)); last = x; } return m; };
+        auto silence = [] (int) { return 0.0f; };
+        auto tone = [] (double f, float a) { return [=] (int i) { return a * (float) std::sin (2 * juce::MathConstants<double>::pi * f * i / 48000.0); }; };
+
+        for (int os : { 0, 3 })
+            for (int solo = 0; solo < 3; ++solo)
+            {
+                Live r; EngineParams p; p.mb = true; p.solo = solo; p.osIndex = os;
+                r.go (p, [&] (int i) { return tone (60, 0.1f) (i) + tone (900, 0.05f) (i) + tone (7000, 0.05f) (i); }, 48000);
+                float cut = 0; Bin b; int k = 0; while (r.bus.bins.pop (b)) if (++k > 20) cut = std::max (cut, db (std::max (b.inMax, -b.inMin) / std::max (b.outMax, -b.outMin)));
+                check (cut < 0.1f, "soloing band " + juce::String (solo) + " (os " + juce::String (os) + ") shows no cut when nothing clips (" + juce::String (cut, 2) + " dB)");
+            }
+        { Live r; EngineParams p; p.knee = 0; const auto o = r.go (p, [] (int) { return 0.5f; }, 64); check (o[0] == 0.5f, "the very first sample is at full level"); }
+        { Live r; EngineParams p; p.knee = 0; const auto a = r.go (p, tone (100, 0.9f), 512 * 30 + 121); p.ceiling = -6; const float s1 = step (a.back(), r.go (p, tone (100, 0.9f), 2048));
+          check (s1 < 0.03f, "ceiling jump at a peak does not click (largest step " + juce::String (s1, 3) + ")"); }
+        for (int slope : { 6, 12, 24 })
+        {
+            Live r; EngineParams on, off; on.knee = off.knee = 0; on.mb = true; on.slope = slope; for (auto& b : on.band) b.knee = 0;
+            const auto a = r.go (on, tone (100, 0.5f), 24113); auto o = r.go (off, tone (100, 0.5f), 4096); const float s1 = step (a.back(), o);
+            const float s2 = step (o.back(), r.go (on, tone (100, 0.5f), 4096));
+            r.go (off, silence, 48000); const float burst = peak (r.go (on, silence, 4096));
+            check (s1 < 0.03f && s2 < 0.03f && burst < 1e-4f, "multiband off and on at " + juce::String (slope) + " dB/oct: no click (" + juce::String (std::max (s1, s2), 3) + ") and no leftover sound (" + juce::String (db (burst), 0) + " dBFS)");
+        }
+        { Live r; EngineParams on; on.toneOn = true; on.tone[0] = { 60, 18, 0.71f }; auto off = on; off.toneOn = false; r.go (on, tone (60, 0.1f), 24000); r.go (off, silence, 48000);
+          const float burst = peak (r.go (on, silence, 4096)); check (burst < 1e-4f, "tone off and on: no leftover sound (" + juce::String (db (burst), 0) + " dBFS)"); }
+        for (int os : { 0, 4 })
+        { Live r; EngineParams p; p.osIndex = os; p.drive = 12; p.hostBypass = true; r.go (p, silence, 4096); const int at = r.pos + 100; const auto o = r.go (p, [&] (int i) { return i == at ? 0.5f : 0.0f; }, 512);
+          check (o[(size_t) (100 + r.e.latencySamples())] == 0.5f, "host bypass passes the input untouched, delayed by the reported " + juce::String (r.e.latencySamples()) + " samples"); }
+        { Live r; EngineParams p; p.bypass = true; r.go (p, tone (1000, 0.5f), 96000); r.go (p, silence, 48000 * 24); const float g = db (peak (r.go (p, tone (1000, 0.5f), 480)) / 0.5f);
+          check (std::abs (g) < 1.0f, "level-matched bypass comes back at the right level after a long silence (" + juce::String (g, 1) + " dB)"); }
+        { SpscRing<int, 64> ring; for (int i = 0; i < 1000; ++i) ring.push (i); int v = -1, first = -1; while (ring.pop (v)) if (first < 0) first = v;
+          check (v == 999 && first == 952, "an unread meter buffer keeps the newest data (" + juce::String (first) + " to " + juce::String (v) + " of 999)"); }
+        {   // the loudest preset, driven hard, stays under 0 dBFS
+            juce::Random rn (3); Live r; EngineParams p; p.drive = 14; p.ceiling = -3; p.knee = 0; p.osIndex = 4; p.link = true; p.safety = true;
+            const float pk = db (peak (r.go (p, [&] (int) { return rn.nextFloat() * 1.9f - 0.95f; }, 48000))); check (pk < 0.01f, "Hard & Loud preset peaks at " + juce::String (pk, 2) + " dBFS");
+        }
+    }
+
     std::printf (failures ? "\n%d check(s) FAILED\n" : "\nAll checks passed\n", failures);
     return failures ? 1 : 0;
 }
