@@ -10,7 +10,7 @@ h1{font-size:32px;line-height:1.05;margin:0 0 6px}
 p{margin:0 0 16px;color:var(--soft);max-width:68ch}
 h2{font-size:17px;margin:0 0 6px;display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}
 h2 span{font-weight:400;font-size:14px;color:var(--soft)}
-canvas{display:block;width:100%;height:270px;background:var(--screen);border-radius:8px;margin-bottom:18px}
+canvas{display:block;width:100%;height:310px;background:var(--screen);border-radius:8px;margin-bottom:18px}
 #ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:14px 20px;background:var(--bezel);border-radius:10px;padding:16px;margin-bottom:18px}
 fieldset{border:0;margin:0;padding:0}legend{font-size:14px;color:var(--soft);padding:0 0 5px}
 .seg{display:flex;flex-wrap:wrap;gap:4px}
@@ -30,7 +30,7 @@ button:focus-visible{outline:2px solid #ffb547;outline-offset:2px}
 </main>
 <script>{
 const SR=48000,BIN=64,LOOP=8,N=LOOP*SR/BIN,CEIL=-3,PINK='#ff4f8b',KEPT='#9fe3ff',AMB='#ffb547',BC=['#8fa8ff','#7ee0a3','#e3a6ff'];
-const S={range:3,view:'LVL',buf:1024,style:'dark',smooth:1,few:1,mb:0,still:0,frozen:0};
+const S={range:3,view:'LVL',buf:1024,style:'fill',smooth:1,few:1,mb:0,still:0,frozen:0};
 // drum loop: kick, snare and hat hits, summarised in 64-sample bins like the plugin does
 const x=new Float32Array(LOOP*SR);let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/1073741823.5-1;
 const lv=[1.9,.5,.85,.42,1.35,.62,1.0,.75,1.7,.48,.95,.55,1.5,.8,1.15,.6];
@@ -48,13 +48,13 @@ function box(g,x,y,w,h,r){g.beginPath();g.roundRect(x,y,w,h,r)}
 // [fill, border]; the no-border fill is lighter, as near-black would vanish into the screen
 const LOOK={dark:['#05080c',1],fill:['#2b3a4d',0],text:[0,0],line:[0,1]};
 function look(g,st,col){const[f,b]=LOOK[st];if(f){g.fillStyle=f;g.fill()}if(b){g.strokeStyle=col;g.lineWidth=1.5;g.stroke()}}
-function tag(g,text,x,y,px,h,st,flag){g.font=mono(px);const w=g.measureText(text).width+(px>11?14:10);if(flag)x+=w/2;box(g,x-w/2,y-h/2,w,h,px>11?4:3);
+function tag(g,text,x,y,px,h,st,flag){g.font=mono(px);const w=g.measureText(text).width+(px>11?8:10);if(flag)x+=w/2;box(g,x-w/2,y-h/2,w,h,3);
  if(LOOK[st]){look(g,st,PINK);g.fillStyle='#fff'}else{g.fillStyle=st=='amber'?AMB:PINK;g.fill();g.fillStyle='#1a0710'}
- g.textAlign='center';g.textBaseline='middle';g.fillText(text,x,y+.5)}
+ g.textAlign='center';g.textBaseline='middle';g.fillText(text,x,y+.5);return w}
 function draw(cv,now,p){
  const r=Math.min(3,devicePixelRatio||1),w=cv.clientWidth,h=cv.clientHeight;if(cv.width!=Math.round(w*r)||cv.height!=Math.round(h*r)){cv.width=Math.round(w*r);cv.height=Math.round(h*r)}
  const g=cv.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);
- const L=44,R=w-(p.still?92:14),pw=R-L,sp=S.range/pw,speed=pw/S.range,lane=(p.big?30:24)+(S.mb?(p.big?20:15):0),top=lane+8,bot=h-14,wave=S.view=='WAVE',mid=(top+bot)/2,vm=2.1;
+ const L=44,R=w-(p.still?92:14),pw=R-L,sp=S.range/pw,speed=pw/S.range,lane=p.big?(S.mb?72:27):24+(S.mb?15:0),top=lane+8,bot=h-14,wave=S.view=='WAVE',mid=(top+bot)/2,vm=2.1;
  const Y=d=>top+(9-Math.max(-36,Math.min(9,d)))/45*(bot-top),V=v=>mid-v/vm*(bot-top)/2;
  g.font=mono(10,'normal');g.textBaseline='middle';g.textAlign='right';
  for(const d of wave?[6,0,-6]:[6,0,-6,-12,-18,-24,-30,-36])for(const s of wave?[1,-1]:[1]){const y=wave?V(s*lin(d)):Y(d);g.fillStyle=d?'#1b2430':'#2a3646';g.fillRect(L,y,w-L-6,1);g.fillStyle='#7f8ca0';g.fillText(fmt(d,0),L-6,y)}
@@ -69,7 +69,7 @@ function draw(cv,now,p){
  g.globalAlpha=1;g.strokeStyle=AMB;g.setLineDash([5,4]);g.beginPath();for(const s of wave?[1,-1]:[1]){const y=wave?V(s*c0):Y(CEIL);g.moveTo(L,y);g.lineTo(w,y)}g.stroke();g.setLineDash([]);g.restore();
  g.fillStyle='#1b2430';g.fillRect(L,lane-1,w-L-6,1);
  // labels
- const need=p.big?64:46,gap=p.few?Math.max(need/speed,.45):need/speed,all=[];
+ const need=p.big?56:46,gap=p.few?Math.max(need/speed,.45):need/speed,all=[];
  for(let q=Math.floor((now-S.range)/LOOP);q<=Math.floor(now/LOOP);q++)for(const H of hits){const t=H.t+q*LOOP;if(t<now-S.range-1||t>now)continue;all.push({...H,t})}
  // 1 = shown. A bigger cut close by wins; one that arrives later makes the smaller label fade out over 0.15 s (at once in the current version)
  const keep=(a,list,gp)=>{let k=1;for(const b of list)if(b!==a&&Math.abs(b.t-a.t)<gp&&(b.c>a.c+1e-6||(Math.abs(b.c-a.c)<=1e-6&&b.t<a.t)))k=Math.min(k,b.t<a.t||!p.big?0:Math.max(0,1-(now-b.t)/.15));return k};
@@ -77,11 +77,11 @@ function draw(cv,now,p){
  const tagGap=(p.big?122:92)/speed;let count=0;
  for(const H of vis){let X=R-(now-H.t)/sp;if(!p.smooth)X=Math.round(X);if(!p.big&&(X<L+22||X>R-24))continue;
   // proposed: the label hangs off its peak line by its left edge, so it scrolls in and out at the wave's own speed
-  const px=X,lw=S.mb?117:49;if(p.big){if(X+lw<L)continue;X+=lw/2;g.save();g.beginPath();g.rect(L,0,R-L,h);g.clip()}
+  const px=X,lw=52;if(p.big){if(X+lw<L)continue;X+=lw/2;g.save();g.beginPath();g.rect(L,0,R-L,h);g.clip()}
   count++;
   const y0=p.big?15:lane;g.fillStyle=p.st=='amber'?AMB:PINK;g.globalAlpha=(p.big?.7:.38)*H.k;g.fillRect(px,y0,p.big?1.5:1,Math.max(0,(wave?V(H.pk):Y(db(H.pk)))-y0));g.globalAlpha=H.k;
-  tag(g,fmt(-H.c),p.big?px:X,p.big?14:11,p.big?14:10,p.big?22:16,p.st,p.big);
-  const tk=S.mb?keep(H,firm,tagGap):0;if(tk>0){g.globalAlpha=Math.min(H.k,tk);const f=p.big?11:9,cw=p.big?37:27,hh=p.big?16:13;g.font=mono(f);H.bands.forEach((v,i)=>{const cx=X+(i-1)*(cw+3);const hollow=p.st=='text'||p.st=='line';box(g,cx-cw/2,lane-hh-2,cw,hh,2);if(!hollow){g.fillStyle=BC[i];g.fill()}else if(p.st=='line'){g.strokeStyle=BC[i];g.lineWidth=1;g.stroke()}g.fillStyle=hollow?BC[i]:'#0d1218';g.fillText('LMH'[i]+v.toFixed(1),cx,lane-hh/2-1.5)})}
+  const tw=tag(g,fmt(-H.c),p.big?px:X,p.big?14:11,p.big?14:10,p.big?18:16,p.st,p.big);
+  const tk=S.mb?(p.big?1:keep(H,firm,tagGap)):0;if(tk>0){g.globalAlpha=Math.min(H.k,tk);const f=p.big?11:9,cw=p.big?tw:27,hh=p.big?15:13;g.font=mono(f);H.bands.forEach((v,i)=>{const cx=p.big?px+cw/2:X+(i-1)*(cw+3),y1=p.big?24+i*16:lane-hh-2;const hollow=p.st=='text'||p.st=='line';box(g,cx-cw/2,y1,cw,hh,2);if(!hollow){g.fillStyle=BC[i];g.fill()}else if(p.st=='line'){g.strokeStyle=BC[i];g.lineWidth=1;g.stroke()}g.fillStyle=hollow?BC[i]:'#0d1218';g.fillText('LMH'[i]+v.toFixed(1),cx,y1+hh/2+.5)})}
   if(p.big)g.restore();g.globalAlpha=1}
  if(p.still){const last=all.filter(a=>a.c>1).sort((a,b)=>b.t-a.t)[0];box(g,R+8,4,78,36,5);look(g,LOOK[p.st]?p.st:'dark',PINK);g.fillStyle='#fff';g.font=mono(21);g.textAlign='center';if(last)g.fillText(fmt(-last.c),R+47,23)}
  return[speed,count]}
