@@ -421,10 +421,12 @@ SmplClipEditor::SmplClipEditor (SmplClipProcessor& p)
     updater.onChange = [this] { if (content) { content->panel.getBtn.text = updater.state == UpdateChecker::State::available ? "GET " + updater.latestVersion : "OPEN DOWNLOAD PAGE"; content->panel.repaint(); } };
     if ((bool) proc.view.getProperty ("autoupdate", false)) updater.check();
     startTimerHz (60);
+    vblank = VBlankAttachment (this, [this] (double t) { onVBlank (t); });
 }
 
 SmplClipEditor::~SmplClipEditor()
 {
+    vblank = {};
     stopTimer();
     if (glAttached) gl.detach();
 }
@@ -476,9 +478,36 @@ bool SmplClipEditor::keyPressed (const KeyPress& k)
     return false;
 }
 
+void SmplClipEditor::onVBlank (double t)
+{
+    const double d = t - lastVBlank; lastVBlank = t;
+    if (d > 0.001 && d < 0.05) period += (d - period) * 0.05;
+    // full refresh rate up to 150 Hz, every second or third refresh above that, and fewer still if drawing is slow here
+    const int base = jmax (1, (int) std::ceil (1.0 / (150.0 * period) - 0.05));
+    const double load = paintMs * 0.001 / (period * (base + extraSkip));
+    if (load > 0.45 && extraSkip < 3) { ++extraSkip; paintMs = paintMs * 0.7; } else if (load < 0.12 && extraSkip > 0) --extraSkip;
+    if (++skip < base + extraSkip) return;
+    skip = 0;
+    const double now = Time::getMillisecondCounterHiRes() * 0.001;
+    // the refresh timestamps are steadier than reading the clock here
+    const double dt = lastDrawn > 0 ? t - lastDrawn : now - lastFrame;
+    lastDrawn = t; lastFrame = now;
+    frame (jlimit (0.0, 0.25, dt));
+}
+
 void SmplClipEditor::timerCallback()
 {
+    const double now = Time::getMillisecondCounterHiRes() * 0.001, wall = now - lastFrame;
+    if (lastVBlank > 0 && wall < 0.1) return;
+    lastFrame = now; lastDrawn = 0; frame (jlimit (0.0, 0.25, wall));
+}
+
+void SmplClipEditor::frame (double dt)
+{
     model.pull (proc.bus);
+    model.advance (dt);
+    if ((slowTick += dt) < 1.0 / 61.0) { content->repaint(); return; }   // the rest runs at 60 Hz whatever the monitor
+    slowTick = jlimit (0.0, 1.0 / 60.0, slowTick - 1.0 / 60.0);
     if ((bool) proc.view.getProperty ("strip", false)) model.updateSpectrum();
     content->tick();
 }

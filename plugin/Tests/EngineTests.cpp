@@ -4,6 +4,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #define JucePlugin_VersionString "0.1.9"
 #include "UpdateChecker.h"
+#include "Model.h"
 #include <cstdio>
 
 static int failures = 0;
@@ -198,6 +199,31 @@ int main()
             juce::Random rn (3); Live r; EngineParams p; p.drive = 14; p.ceiling = -3; p.knee = 0; p.osIndex = 4; p.link = true; p.safety = true;
             const float pk = db (peak (r.go (p, [&] (int) { return rn.nextFloat() * 1.9f - 0.95f; }, 48000))); check (pk < 0.01f, "Hard & Loud preset peaks at " + juce::String (pk, 2) + " dBFS");
         }
+    }
+
+    std::printf ("12. Display scrolls smoothly\n");
+    {
+        // audio arrives a block at a time on a slightly uneven clock; the display is drawn on the monitor's clock
+        struct Case { int block, burst; double hz, sr; };
+        for (auto k : { Case { 64, 1, 60, 48000 }, Case { 512, 1, 60, 44100 }, Case { 1024, 1, 144, 48000 }, Case { 2048, 1, 60, 48000 }, Case { 4096, 1, 60, 44100 }, Case { 512, 16, 60, 48000 }, Case { 1024, 1, 60, 96000 } })
+        {
+            auto bus = std::make_unique<AnalysisBus>(); auto m = std::make_unique<GuiModel>(); juce::Random rn (4);
+            bus->sampleRate = k.sr; const double chunk = k.block * k.burst / k.sr, dt = 1.0 / k.hz, ideal = dt * k.sr / BIN;
+            double due = 0, sum = 0, worst = 0, lagMax = 0, before = 0; int sent = 0; bool dry = false;
+            for (int f = 0; f < (int) (12 * k.hz); ++f)
+            {
+                const double t = f * dt;
+                while (t >= due) { sum += (double) k.block * k.burst / BIN; while (sent < (int) sum) { bus->bins.push ({}); ++sent; } due += chunk; if (rn.nextFloat() < 0.2f) due += 0.002 * rn.nextFloat(), due -= 0.001; }
+                m->pull (*bus); m->advance (dt);
+                if (t > 6) { worst = std::max (worst, std::abs ((m->pos - before) / ideal - 1)); lagMax = std::max (lagMax, (double) m->head - m->pos); dry = dry || m->pos >= (double) m->head; }
+                before = m->pos;
+            }
+            const double lagMs = lagMax * BIN / k.sr * 1000, limit = chunk * 1000 + 35;
+            check (worst < 0.035 && ! dry && lagMs < limit, "buffer " + juce::String (k.block) + (k.burst > 1 ? " x " + juce::String (k.burst) : juce::String()) + " at " + juce::String (k.sr / 1000, 1) + " kHz, " + juce::String (k.hz, 0) + " Hz screen: every frame moves within " + juce::String (worst * 100, 1) + " % of the same distance, " + juce::String (lagMs, 0) + " ms behind at most");
+        }
+        auto m = std::make_unique<GuiModel>(); m->head = 100000; m->advance (1 / 60.0); check (juce::approximatelyEqual (m->pos, 100000.0), "a freshly opened window starts at the newest audio");
+        m->setFrozen (true); const double at = m->viewPos(); m->head += 5000; for (int i = 0; i < 90; ++i) m->advance (1 / 60.0); check (juce::approximatelyEqual (m->viewPos(), at), "freeze holds the display still");
+        m->setFrozen (false); check (m->viewPos() > at, "resume returns to live audio");
     }
 
     std::printf (failures ? "\n%d check(s) FAILED\n" : "\nAll checks passed\n", failures);

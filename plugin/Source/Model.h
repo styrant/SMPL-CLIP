@@ -28,8 +28,31 @@ struct GuiModel
         DotPair d; while (bus.dots.pop (d)) { dots[(size_t) dotHead] = d; dotHead = (dotHead + 1) % (int) dots.size(); }
         float s; while (bus.spectrum.pop (s)) { specRing[(size_t) specHead] = s; specHead = (specHead + 1) % FN; }
     }
-    void setFrozen (bool f) { if (f && ! isFrozen) { frozen = hist; frozenHead = head; } isFrozen = f; }
-    const Bin& at (int64_t idx) const { static const Bin empty; if (idx < 0 || idx < now() - H) return empty; return isFrozen ? frozen[(size_t) (idx % H)] : hist[(size_t) (idx % H)]; }
+    // ---- smooth scrolling. Audio arrives a whole host block at a time, so scrolling by `head` moves in steps.
+    // `pos` runs on the screen's clock instead, just far enough behind the newest audio never to run out of it.
+    double pos = 0, frozenPos = 0, speed = 1, idle = 0, minT = 0, minLag = 1e9, prevMin = 1e9, frameSec = 1.0 / 60.0;
+    int64_t lastHead = 0;
+    void advance (double dt)
+    {
+        frameSec = dt;
+        const double rate = sr / BIN, margin = 0.008 * rate;   // bins per second; spare audio to keep in hand
+        auto restart = [this] { speed = 1; minT = 0; minLag = prevMin = 1e9; };
+        if (head != lastHead) { lastHead = head; idle = 0; } else idle += dt;
+        pos += dt * rate * speed;
+        const double lag = (double) head - pos;
+        if (lag > 0.75 * rate) { pos = (double) head; restart(); return; }   // editor just opened, or an offline render
+        if (lag < 0) pos = (double) head;                                    // ran dry: wait for the next block
+        if (idle > 0.25) { restart(); return; }                              // playback stopped
+        // steer the smallest lag seen lately towards the margin; at most 3 % off speed, which the eye does not notice
+        minLag = std::min (minLag, lag);
+        if ((minT += dt) > 0.5) { prevMin = minLag; minLag = 1e9; minT = 0; }
+        const double low = std::min (minLag, prevMin);
+        speed = prevMin > 1e8 ? 1.0 : 1.0 + juce::jlimit (-0.03, 0.03, 0.5 * (low - margin) / rate);
+    }
+    double viewPos() const { return isFrozen ? frozenPos : pos; }
+
+    void setFrozen (bool f) { if (f && ! isFrozen) { frozen = hist; frozenHead = head; frozenPos = pos; } isFrozen = f; }
+    const Bin& at (int64_t idx) const { static const Bin empty; if (idx < 0 || idx < now() - H || idx >= now()) return empty; return isFrozen ? frozen[(size_t) (idx % H)] : hist[(size_t) (idx % H)]; }
     int64_t now() const { return isFrozen ? frozenHead : head; }
     int binsInWindow() const { return juce::jmax (8, (int) (windowSec * sr / BIN)); }
 

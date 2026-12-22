@@ -18,15 +18,18 @@ public:
     std::function<void (int)> onZoom;
 protected:
     Ctx& ctx; Geo geo; bool hover = false; juce::Point<float> hp; juce::String dragId; int dragMode = 0; // 1 ceiling, 2 band, 3 knee
-    struct Cols { int n = 0; double bpp = 1, col0 = 0; int64_t start = 0; std::vector<float> iM, im, oM, om, bm[3], bo[3]; std::vector<uint8_t> cl; };
-    Cols columns (int n) const;
+    struct Cols { int n = 0; double bpp = 1, col0 = 0; float x0 = 0; int64_t start = 0; std::vector<float> iM, im, oM, om, bm[3], bo[3]; std::vector<uint8_t> cl; };
+    Cols columns (int n, float padL) const;
     std::vector<TagItem> bandLines (juce::Graphics&, float x0, float x1, std::function<float (float, int)> yOf, bool mirror, std::vector<float> taken);
-    void bandEnvelopes (juce::Graphics&, const Cols&, float x0, std::function<float (float, int)> yOf, bool mirror);
-    void cutFlag (juce::Graphics&, float x, float y, const GuiModel::Hit&, bool bandTags);
+    void bandEnvelopes (juce::Graphics&, const Cols&, std::function<float (float, int)> yOf, bool mirror);
+    bool stacked() const;
     float laneHeight() const;
-    float hitX (const Cols&, const GuiModel::Hit&, float padL) const;
-    std::vector<GuiModel::Hit> labelledHits (const Cols&, float padL, float left, float right, std::function<float (const GuiModel::Hit&)> amount) const;
-    void labelRow (juce::Graphics&, const Cols&, const std::vector<GuiModel::Hit>&, float padL, float right);
+    float hitX (const Cols&, const GuiModel::Hit&) const;
+    struct Label { GuiModel::Hit h; float alpha; bool on; };
+    std::vector<Label> shown; double shownKey = -1;    // labels on screen, kept between frames so they can fade when a bigger cut replaces them
+    void updateLabels (const Cols&, float left, float right, int focus);
+    void drawLabels (juce::Graphics&, const Cols&, float left, float right, int focus, std::function<float (const GuiModel::Hit&)> peakY);
+    void legend (juce::Graphics&, float x, float y);
     void hoverReadout (juce::Graphics&, const Cols&, float padL, float ph, float top, float bot);
     void txt (juce::Graphics& g, const juce::String& s, float x, float y, int align, juce::Colour c, float size = 10.0f) const;
     void dashLine (juce::Graphics& g, float x0, float x1, float y, juce::Colour c, std::vector<float> dash, float th = 1.0f) const;
