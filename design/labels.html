@@ -16,11 +16,13 @@ fieldset{border:0;margin:0;padding:0}legend{font-size:14px;color:var(--soft);pad
 .seg{display:flex;gap:4px}
 button{font:600 14px/1.15 Figtree,system-ui,sans-serif;color:var(--soft);background:var(--face);border:0;border-radius:6px;min-height:44px;flex:1;padding:4px 6px;cursor:pointer}
 button[aria-pressed=true]{background:var(--ink);color:#0d1218}
+#play{display:block;min-width:140px;margin:0 0 16px;background:var(--ink);color:#0d1218}
 button:focus-visible{outline:2px solid #ffb547;outline-offset:2px}
 </style>
 <main>
 <h1>Moving cut labels</h1>
-<p>Both displays play the same sample drum loop. Follow one number across each and see which you can read. Press F to freeze.</p>
+<p>Both displays play the same sample drum loop. Follow one number across each and see which you can read. </p>
+<button id="play">Freeze</button>
 <h2>Now <span id="n1"></span></h2><canvas id="a" role="img" aria-label="Current scrolling display"></canvas>
 <h2>Proposed <span id="n2"></span></h2><canvas id="b" role="img" aria-label="Proposed scrolling display"></canvas>
 <div id="ctl"></div>
@@ -28,7 +30,7 @@ button:focus-visible{outline:2px solid #ffb547;outline-offset:2px}
 </main>
 <script>{
 const SR=48000,BIN=64,LOOP=8,N=LOOP*SR/BIN,CEIL=-3,PINK='#ff4f8b',KEPT='#9fe3ff',AMB='#ffb547',BC=['#8fa8ff','#7ee0a3','#e3a6ff'];
-const S={range:3,view:'LVL',buf:1024,style:'dark',smooth:1,few:1,mb:0,still:0,frozen:matchMedia('(prefers-reduced-motion: reduce)').matches?1:0};
+const S={range:3,view:'LVL',buf:1024,style:'dark',smooth:1,few:1,mb:0,still:0,frozen:0};
 // drum loop: kick, snare and hat hits, summarised in 64-sample bins like the plugin does
 const x=new Float32Array(LOOP*SR);let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/1073741823.5-1;
 const lv=[1.9,.5,.85,.42,1.35,.62,1.0,.75,1.7,.48,.95,.55,1.5,.8,1.15,.6];
@@ -74,11 +76,12 @@ function draw(cv,now,p){
   if(S.mb&&!vis.some(b=>b!==H&&Math.abs(b.t-H.t)<tagGap&&b.c>H.c)){const f=p.big?11:9,cw=p.big?37:27,hh=p.big?16:13;g.font=mono(f);H.bands.forEach((v,i)=>{const cx=X+(i-1)*(cw+3);g.fillStyle=BC[i];box(g,cx-cw/2,lane-hh-2,cw,hh,2);g.fill();g.fillStyle='#0d1218';g.fillText('LMH'[i]+v.toFixed(1),cx,lane-hh/2-1.5)})}}
  if(p.still){const last=all.filter(a=>a.c>1).sort((a,b)=>b.t-a.t)[0];g.fillStyle='#05080c';box(g,R+8,4,78,36,5);g.fill();g.strokeStyle=PINK;g.lineWidth=1.5;g.stroke();g.fillStyle='#fff';g.font=mono(21);g.textAlign='center';if(last)g.fillText(fmt(-last.c),R+47,23)}
  return[speed,count]}
-const seg=[['range','Time range',[[1.25,'1.25 s'],[3,'3 s'],[5,'5 s'],[10,'10 s']]],['view','View',[['LVL','LVL'],['WAVE','WAVE']]],['mb','Bands',[[0,'Single'],[1,'Multiband']]],['buf','DAW buffer',[[256,'256'],[1024,'1024'],[2048,'2048']]],['style','Proposed: label colour',[['dark','White on dark'],['pink','Solid pink'],['amber','Amber']]],['smooth','Proposed: smooth scrolling',[[1,'On'],[0,'Off']]],['few','Proposed: fewer labels',[[1,'On'],[0,'Off']]],['still','Proposed: still readout of latest cut',[[0,'Off'],[1,'On']]],['frozen','Display',[[0,'Playing'],[1,'Frozen (F)']]]];
+const seg=[['range','Time range',[[1.25,'1.25 s'],[3,'3 s'],[5,'5 s'],[10,'10 s']]],['view','View',[['LVL','LVL'],['WAVE','WAVE']]],['mb','Bands',[[0,'Single'],[1,'Multiband']]],['buf','DAW buffer',[[256,'256'],[1024,'1024'],[2048,'2048']]],['style','Proposed: label colour',[['dark','White on dark'],['pink','Solid pink'],['amber','Amber']]],['smooth','Proposed: smooth scrolling',[[1,'On'],[0,'Off']]],['few','Proposed: fewer labels',[[1,'On'],[0,'Off']]],['still','Proposed: still readout of latest cut',[[0,'Off'],[1,'On']]]];
 const ctl=document.getElementById('ctl');ctl.innerHTML=seg.map(([k,l,o])=>`<fieldset><legend>${l}</legend><div class="seg">${o.map(([v,t],i)=>`<button id="${k}-${i}" data-k="${k}" data-i="${i}">${t}</button>`).join('')}</div></fieldset>`).join('');
-const sync=()=>ctl.querySelectorAll('button').forEach(b=>{const o=seg.find(s=>s[0]==b.dataset.k)[2][b.dataset.i];b.setAttribute('aria-pressed',S[b.dataset.k]===o[0])});
+const play=document.getElementById('play'),flip=()=>{S.frozen=S.frozen?0:1;sync()};play.onclick=flip;
+const sync=()=>{play.textContent=S.frozen?'Play (F)':'Freeze (F)';ctl.querySelectorAll('button').forEach(b=>{const o=seg.find(s=>s[0]==b.dataset.k)[2][b.dataset.i];b.setAttribute('aria-pressed',S[b.dataset.k]===o[0])})};
 ctl.onclick=e=>{const b=e.target.closest('button');if(!b)return;S[b.dataset.k]=seg.find(s=>s[0]==b.dataset.k)[2][b.dataset.i][0];sync()};
-addEventListener('keydown',e=>{if(e.key.toLowerCase()=='f'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){S.frozen=S.frozen?0:1;sync()}});
+addEventListener('keydown',e=>{if(e.key.toLowerCase()=='f'&&!e.ctrlKey&&!e.metaKey&&!e.altKey)flip()});
 let T=12.2,prev=0,txt=0;const A=document.getElementById('a'),B=document.getElementById('b'),n1=document.getElementById('n1'),n2=document.getElementById('n2');
 function tick(ms){if(!S.frozen&&prev)T+=Math.min(.1,(ms-prev)/1000);prev=ms;const bd=S.buf/SR,step=Math.floor(T/bd)*bd;
  const a=draw(A,step,{st:'pink'}),b=draw(B,S.smooth?T-bd:step,{big:1,st:S.style,smooth:S.smooth,few:S.few,still:S.still});
