@@ -1,6 +1,6 @@
 <title>Moving cut labels</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="claude:search" content="Interactive draft comparing the current and proposed moving cut labels of the SMPL-CLIP clipper plugin. Two scrolling audio displays run on the same drum loop, one above the other, with switches for time range, view, audio buffer, label colour and fewer labels. Dark plugin-style mock-up, a before and after comparison.">
+<meta name="claude:search" content="Interactive draft comparing the current and proposed moving cut labels of the SMPL-CLIP clipper plugin. Two scrolling audio displays run on the same drum loop, one above the other, with switches for time range, view, audio buffer, label look and fewer labels. Dark plugin-style mock-up, a before and after comparison.">
 <style>
 :root{color-scheme:dark;--screen:#0d1218;--face:#232a35;--bezel:#151a22;--ink:#dfe6ef;--soft:#a3afc0;--pink:#ff4f8b}
 *{box-sizing:border-box;min-width:0}
@@ -13,8 +13,8 @@ h2 span{font-weight:400;font-size:14px;color:var(--soft)}
 canvas{display:block;width:100%;height:270px;background:var(--screen);border-radius:8px;margin-bottom:18px}
 #ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:14px 20px;background:var(--bezel);border-radius:10px;padding:16px;margin-bottom:18px}
 fieldset{border:0;margin:0;padding:0}legend{font-size:14px;color:var(--soft);padding:0 0 5px}
-.seg{display:flex;gap:4px}
-button{font:600 14px/1.15 Figtree,system-ui,sans-serif;color:var(--soft);background:var(--face);border:0;border-radius:6px;min-height:44px;flex:1;padding:4px 6px;cursor:pointer}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+button{font:600 14px/1.15 Figtree,system-ui,sans-serif;color:var(--soft);background:var(--face);border:0;border-radius:6px;min-height:44px;flex:1 1 auto;padding:4px 8px;cursor:pointer}
 button[aria-pressed=true]{background:var(--ink);color:#0d1218}
 #play{display:block;min-width:140px;margin:0 0 16px;background:var(--ink);color:#0d1218}
 button:focus-visible{outline:2px solid #ffb547;outline-offset:2px}
@@ -45,8 +45,11 @@ for(let b=0;b<N;b++){const c=cutAt(b);if(c<.15)continue;let ok=1;for(let j=-W;j<
 const fmt=(v,d=1)=>(v<0?'\u2212':v>0?'+':'')+Math.abs(v).toFixed(d);
 const mono=(p,w='bold')=>`${w} ${p}px ui-monospace,Consolas,"DejaVu Sans Mono",monospace`;
 function box(g,x,y,w,h,r){g.beginPath();g.roundRect(x,y,w,h,r)}
+// [fill, border]; the no-border fill is lighter, as near-black would vanish into the screen
+const LOOK={dark:['#05080c',1],fill:['#2b3a4d',0],text:[0,0],line:[0,1]};
+function look(g,st,col){const[f,b]=LOOK[st];if(f){g.fillStyle=f;g.fill()}if(b){g.strokeStyle=col;g.lineWidth=1.5;g.stroke()}}
 function tag(g,text,x,y,px,h,st,flag){g.font=mono(px);const w=g.measureText(text).width+(px>11?14:10);if(flag)x+=w/2;box(g,x-w/2,y-h/2,w,h,px>11?4:3);
- if(st=='dark'){g.fillStyle='#05080c';g.fill();g.strokeStyle=PINK;g.lineWidth=1.5;g.stroke();g.fillStyle='#fff'}else{g.fillStyle=st=='amber'?AMB:PINK;g.fill();g.fillStyle='#1a0710'}
+ if(LOOK[st]){look(g,st,PINK);g.fillStyle='#fff'}else{g.fillStyle=st=='amber'?AMB:PINK;g.fill();g.fillStyle='#1a0710'}
  g.textAlign='center';g.textBaseline='middle';g.fillText(text,x,y+.5)}
 function draw(cv,now,p){
  const r=Math.min(3,devicePixelRatio||1),w=cv.clientWidth,h=cv.clientHeight;if(cv.width!=Math.round(w*r)||cv.height!=Math.round(h*r)){cv.width=Math.round(w*r);cv.height=Math.round(h*r)}
@@ -78,11 +81,11 @@ function draw(cv,now,p){
   count++;
   const y0=p.big?15:lane;g.fillStyle=p.st=='amber'?AMB:PINK;g.globalAlpha=(p.big?.7:.38)*H.k;g.fillRect(px,y0,p.big?1.5:1,Math.max(0,(wave?V(H.pk):Y(db(H.pk)))-y0));g.globalAlpha=H.k;
   tag(g,fmt(-H.c),p.big?px:X,p.big?14:11,p.big?14:10,p.big?22:16,p.st,p.big);
-  const tk=S.mb?keep(H,firm,tagGap):0;if(tk>0){g.globalAlpha=Math.min(H.k,tk);const f=p.big?11:9,cw=p.big?37:27,hh=p.big?16:13;g.font=mono(f);H.bands.forEach((v,i)=>{const cx=X+(i-1)*(cw+3);g.fillStyle=BC[i];box(g,cx-cw/2,lane-hh-2,cw,hh,2);g.fill();g.fillStyle='#0d1218';g.fillText('LMH'[i]+v.toFixed(1),cx,lane-hh/2-1.5)})}
+  const tk=S.mb?keep(H,firm,tagGap):0;if(tk>0){g.globalAlpha=Math.min(H.k,tk);const f=p.big?11:9,cw=p.big?37:27,hh=p.big?16:13;g.font=mono(f);H.bands.forEach((v,i)=>{const cx=X+(i-1)*(cw+3);const hollow=p.st=='text'||p.st=='line';box(g,cx-cw/2,lane-hh-2,cw,hh,2);if(!hollow){g.fillStyle=BC[i];g.fill()}else if(p.st=='line'){g.strokeStyle=BC[i];g.lineWidth=1;g.stroke()}g.fillStyle=hollow?BC[i]:'#0d1218';g.fillText('LMH'[i]+v.toFixed(1),cx,lane-hh/2-1.5)})}
   if(p.big)g.restore();g.globalAlpha=1}
- if(p.still){const last=all.filter(a=>a.c>1).sort((a,b)=>b.t-a.t)[0];g.fillStyle='#05080c';box(g,R+8,4,78,36,5);g.fill();g.strokeStyle=PINK;g.lineWidth=1.5;g.stroke();g.fillStyle='#fff';g.font=mono(21);g.textAlign='center';if(last)g.fillText(fmt(-last.c),R+47,23)}
+ if(p.still){const last=all.filter(a=>a.c>1).sort((a,b)=>b.t-a.t)[0];box(g,R+8,4,78,36,5);look(g,LOOK[p.st]?p.st:'dark',PINK);g.fillStyle='#fff';g.font=mono(21);g.textAlign='center';if(last)g.fillText(fmt(-last.c),R+47,23)}
  return[speed,count]}
-const seg=[['range','Time range',[[1.25,'1.25 s'],[3,'3 s'],[5,'5 s'],[10,'10 s']]],['view','View',[['LVL','LVL'],['WAVE','WAVE']]],['mb','Bands',[[0,'Single'],[1,'Multiband']]],['buf','DAW buffer',[[256,'256'],[1024,'1024'],[2048,'2048']]],['style','Proposed: label colour',[['dark','White on dark'],['pink','Solid pink'],['amber','Amber']]],['smooth','Proposed: smooth scrolling',[[1,'On'],[0,'Off']]],['few','Proposed: fewer labels',[[1,'On'],[0,'Off']]],['still','Proposed: still readout of latest cut',[[0,'Off'],[1,'On']]]];
+const seg=[['range','Time range',[[1.25,'1.25 s'],[3,'3 s'],[5,'5 s'],[10,'10 s']]],['view','View',[['LVL','LVL'],['WAVE','WAVE']]],['mb','Bands',[[0,'Single'],[1,'Multiband']]],['buf','DAW buffer',[[256,'256'],[1024,'1024'],[2048,'2048']]],['style','Proposed: label look',[['dark','Fill + border'],['fill','Fill, no border'],['text','Text only'],['line','Border only'],['pink','Solid pink'],['amber','Amber']]],['smooth','Proposed: smooth scrolling',[[1,'On'],[0,'Off']]],['few','Proposed: fewer labels',[[1,'On'],[0,'Off']]],['still','Proposed: still readout of latest cut',[[0,'Off'],[1,'On']]]];
 const ctl=document.getElementById('ctl');ctl.innerHTML=seg.map(([k,l,o])=>`<fieldset><legend>${l}</legend><div class="seg">${o.map(([v,t],i)=>`<button id="${k}-${i}" data-k="${k}" data-i="${i}">${t}</button>`).join('')}</div></fieldset>`).join('');
 const play=document.getElementById('play'),flip=()=>{S.frozen=S.frozen?0:1;sync()};play.onclick=flip;
 const sync=()=>{play.textContent=S.frozen?'Play (F)':'Freeze (F)';ctl.querySelectorAll('button').forEach(b=>{const o=seg.find(s=>s[0]==b.dataset.k)[2][b.dataset.i];b.setAttribute('aria-pressed',S[b.dataset.k]===o[0])})};
