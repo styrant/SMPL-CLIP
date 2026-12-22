@@ -23,6 +23,10 @@ protected:
     std::vector<TagItem> bandLines (juce::Graphics&, float x0, float x1, std::function<float (float, int)> yOf, bool mirror, std::vector<float> taken);
     void bandEnvelopes (juce::Graphics&, const Cols&, float x0, std::function<float (float, int)> yOf, bool mirror);
     void cutFlag (juce::Graphics&, float x, float y, const GuiModel::Hit&, bool bandTags);
+    float laneHeight() const;
+    float hitX (const Cols&, const GuiModel::Hit&, float padL) const;
+    std::vector<GuiModel::Hit> labelledHits (const Cols&, float padL, float left, float right, std::function<float (const GuiModel::Hit&)> amount) const;
+    void labelRow (juce::Graphics&, const Cols&, const std::vector<GuiModel::Hit>&, float padL, float right);
     void hoverReadout (juce::Graphics&, const Cols&, float padL, float ph, float top, float bot);
     void txt (juce::Graphics& g, const juce::String& s, float x, float y, int align, juce::Colour c, float size = 10.0f) const;
     void dashLine (juce::Graphics& g, float x0, float x1, float y, juce::Colour c, std::vector<float> dash, float th = 1.0f) const;

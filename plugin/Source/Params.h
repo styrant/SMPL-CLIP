@@ -49,7 +49,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
 
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::drive, 1 }, "Drive", NormalisableRange<float> (0, 24, 0.01f), 0.0f, AudioParameterFloatAttributes().withStringFromValueFunction (db)));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::ceiling, 1 }, "Ceiling", NormalisableRange<float> (-18, 0, 0.01f), 0.0f, AudioParameterFloatAttributes().withStringFromValueFunction (db)));
-    l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::knee, 1 }, "Knee", NormalisableRange<float> (0, 1, 0.001f), 0.5f, AudioParameterFloatAttributes().withStringFromValueFunction (pct)));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::knee, 1 }, "Knee", NormalisableRange<float> (0, 1, 0.001f), 0.0f, AudioParameterFloatAttributes().withStringFromValueFunction (pct)));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::output, 1 }, "Output", NormalisableRange<float> (-12, 12, 0.01f), 0.0f, AudioParameterFloatAttributes().withStringFromValueFunction (db)));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { ID::link, 1 }, "Ceiling Output Link", false));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { ID::delta, 1 }, "Delta", false));
@@ -64,7 +64,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     {
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::band (b, "drive"), 1 }, String (bandNames[b]) + " Drive", NormalisableRange<float> (0, 24, 0.01f), 0.0f, AudioParameterFloatAttributes().withStringFromValueFunction (db)));
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::band (b, "ceiling"), 1 }, String (bandNames[b]) + " Ceiling", NormalisableRange<float> (-18, 0, 0.01f), 0.0f, AudioParameterFloatAttributes().withStringFromValueFunction (db)));
-        l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::band (b, "knee"), 1 }, String (bandNames[b]) + " Knee", NormalisableRange<float> (0, 1, 0.001f), 0.5f, AudioParameterFloatAttributes().withStringFromValueFunction (pct)));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { ID::band (b, "knee"), 1 }, String (bandNames[b]) + " Knee", NormalisableRange<float> (0, 1, 0.001f), 0.0f, AudioParameterFloatAttributes().withStringFromValueFunction (pct)));
     }
     l.add (std::make_unique<AudioParameterBool> (ParameterID { ID::toneOn, 1 }, "Tone", false));
     for (int b = 0; b < 3; ++b)

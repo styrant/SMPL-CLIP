@@ -15,7 +15,7 @@ namespace
             { "Transparent Master", { { ID::drive, 2 }, { ID::ceiling, -1 }, { ID::knee, 0.8f }, { ID::os, 4 }, { ID::link, 1 } } },
             { "Drum Bus Punch", { { ID::drive, 8 }, { ID::ceiling, -6 }, { ID::knee, 0.3f }, { ID::os, 3 }, { ID::toneOn, 1 }, { "t0_freq", 80 }, { "t0_gain", 3 } } },
             { "Hard & Loud", { { ID::drive, 14 }, { ID::ceiling, -3 }, { ID::knee, 0 }, { ID::os, 4 }, { ID::link, 1 }, { ID::safety, 1 } } },
-            { "Multiband Glue", { { ID::drive, 6 }, { ID::knee, 0.5f }, { ID::mb, 1 }, { ID::bands, 1 }, { ID::slope, 1 }, { "b0_ceiling", -8 }, { "b1_ceiling", -6 }, { "b2_ceiling", -5 }, { "b2_knee", 0.6f } } },
+            { "Multiband Glue", { { ID::drive, 6 }, { ID::knee, 0.5f }, { ID::mb, 1 }, { ID::bands, 1 }, { ID::slope, 1 }, { "b0_ceiling", -8 }, { "b1_ceiling", -6 }, { "b2_ceiling", -5 }, { "b0_knee", 0.5f }, { "b1_knee", 0.5f }, { "b2_knee", 0.6f } } },
             { "Wide Hats (M/S)", { { ID::drive, 8 }, { ID::ceiling, -6 }, { ID::knee, 0.4f }, { ID::stereo, 1 } } } };
     }
 }
@@ -89,7 +89,7 @@ public:
         editSeg.isDisabled = [this] (int i) { return i == 1 && ! ctx.three(); };
 
         drive.bind (ID::drive, "DRIVE", ctx.pal.kept, 0); ceiling.bind (ID::ceiling, "CEILING", ctx.pal.ceil, 0);
-        knee.bind (ID::knee, "KNEE", ctx.pal.kept, 0.5); output.bind (ID::output, "OUTPUT", Colour (0xffdfe6ef), 0);
+        knee.bind (ID::knee, "KNEE", ctx.pal.kept, 0.0); output.bind (ID::output, "OUTPUT", Colour (0xffdfe6ef), 0);
         bindKnobs();
         layoutViews();
     }
@@ -100,7 +100,7 @@ public:
         const int b = ctx.editBand; const String bn = BANDN[b];
         bd.bind (ID::band (b, "drive"), bn + " DRIVE", ctx.pal.band[b], 0);
         bc.bind (ID::band (b, "ceiling"), bn + " CEILING", ctx.pal.band[b], 0);
-        bk.bind (ID::band (b, "knee"), bn + " KNEE", ctx.pal.band[b], 0.5);
+        bk.bind (ID::band (b, "knee"), bn + " KNEE", ctx.pal.band[b], 0.0);
         repaint();
     }
 
@@ -367,7 +367,7 @@ public:
         const auto& m = meterThemes()[(size_t) jlimit (0, (int) meterThemes().size() - 1, (int) v.getProperty ("meter", 0))];
         auto& P = ctx.pal; P.face = t.face; P.bezel = t.bezel; P.label = t.label; P.text = t.text; P.light = t.light;
         P.kept = m.kept; P.shave = m.shave; P.ceil = m.ceil;
-        drive.bind (ID::drive, "DRIVE", P.kept, 0); ceiling.bind (ID::ceiling, "CEILING", P.ceil, 0); knee.bind (ID::knee, "KNEE", P.kept, 0.5);
+        drive.bind (ID::drive, "DRIVE", P.kept, 0); ceiling.bind (ID::ceiling, "CEILING", P.ceil, 0); knee.bind (ID::knee, "KNEE", P.kept, 0.0);
         freezeBtn.onColour = P.ceil; deltaBtn.onColour = P.shave;
         bindKnobs(); repaint();
     }

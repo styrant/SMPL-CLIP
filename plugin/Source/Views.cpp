@@ -112,6 +112,36 @@ void ScopeBase::cutFlag (Graphics& g, float x, float y, const GuiModel::Hit& h, 
     }
 }
 
+// ---- the fixed row of cut labels above the LVL and WAVE displays (two lines tall in multiband, for the band tags)
+float ScopeBase::laneHeight() const { return ! ctx.labels ? 0.0f : ctx.mb() && ctx.overlays ? 38.0f : 24.0f; }
+float ScopeBase::hitX (const Cols& c, const GuiModel::Hit& h, float padL) const { return padL + (float) ((double) h.idx / c.bpp - c.col0); }
+
+// Hits that get a label, biggest cut first: where two would collide, the bigger one keeps its place.
+std::vector<GuiModel::Hit> ScopeBase::labelledHits (const Cols& c, float padL, float left, float right, std::function<float (const GuiModel::Hit&)> amount) const
+{
+    constexpr float gap = 46;
+    auto all = ctx.model.hits (c.start, c.start + ctx.model.binsInWindow());
+    std::vector<GuiModel::Hit> keep;
+    auto x = [&] (const GuiModel::Hit& h) { return hitX (c, h, padL); };
+    all.erase (std::remove_if (all.begin(), all.end(), [&] (auto& h) { return x (h) < left + gap / 2 || x (h) > right - 24 || amount (h) < 0.15f; }), all.end());
+    std::stable_sort (all.begin(), all.end(), [&] (auto& p, auto& q) { return amount (p) > amount (q); });
+    for (auto& h : all) if (std::none_of (keep.begin(), keep.end(), [&] (auto& k) { return std::abs (x (k) - x (h)) < gap; })) keep.push_back (h);
+    return keep;
+}
+
+void ScopeBase::labelRow (Graphics& g, const Cols& c, const std::vector<GuiModel::Hit>& keep, float padL, float right)
+{
+    std::vector<float> tagged;
+    for (auto& h : keep)
+    {
+        // band tags are wider than the number, so with close hits only the bigger ones carry them
+        const float x = hitX (c, h, padL);
+        const bool room = x > padL + 46 && x < right - 24 && std::none_of (tagged.begin(), tagged.end(), [&] (float t) { return std::abs (t - x) < 92; });
+        if (room) tagged.push_back (x);
+        cutFlag (g, x, 11, h, room);
+    }
+}
+
 void ScopeBase::hoverReadout (Graphics& g, const Cols& c, float padL, float ph, float top, float bot)
 {
     if (! hover) return;
@@ -175,7 +205,7 @@ void ScopeBase::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 // ------------------------------------------------------------------ LVL
 void LvlView::paint (Graphics& g)
 {
-    const float w = (float) getWidth(), h = (float) getHeight(), padL = 48, padR = 8, pt = 14, pb = 22;
+    const float w = (float) getWidth(), h = (float) getHeight(), padL = 48, padR = 8, lane = laneHeight(), pt = jmax (14.0f, lane + 6), pb = 22;
     auto& P = ctx.pal; g.fillAll (P.screen);
     const float ph = std::round (padL + (w - padL - padR) * 0.97f); const int n = (int) (ph - padL);
     auto c = columns (n);
@@ -186,6 +216,8 @@ void LvlView::paint (Graphics& g)
     geo.ceilY = { Y (ceilDb) }; geo.dbAt = [=] (float y) { return topDb - (y - pt) / (h - pt - pb) * (topDb - botDb); }; geo.knee = { -100, -100 }; geo.dbAtX = nullptr;
     const float gstep = topDb - botDb > 60 ? 12.0f : 6.0f;
     for (float d = topDb - std::fmod (topDb, gstep); d >= botDb; d -= gstep) { dashLine (g, padL, w - padR, Y (d), d == 0 ? P.gridHi : P.grid, {}); txt (g, fmtDb (d, 0) + (d == 0 ? " dBFS" : ""), padL - 6, Y (d), 2, P.slabel); }
+    if (ctx.labels) { g.setColour (P.grid); g.fillRect (padL, lane - 1, w - padL - padR, 1.0f); }
+    auto leader = [&] (float x, float yTop) { g.setColour (P.shave.withAlpha (0.35f)); g.fillRect (std::round (x), lane, 1.0f, jmax (0.0f, yTop - lane)); };
 
     const int fb = ctx.focusBand();
     if (fb >= 0)
@@ -201,12 +233,13 @@ void LvlView::paint (Graphics& g)
         dashLine (g, padL, w - padR, Y (db), col, std::vector<float> (BAND_DASH[fb], BAND_DASH[fb] + BAND_DASH_N[fb]), 2.0f);
         geo.ceilY.clear(); geo.bandY = { { fb, Y (db) } };
         if (ctx.labels)
-            for (auto& hit : ctx.model.hits (c.start, c.start + ctx.model.binsInWindow()))
+            for (auto& hit : labelledHits (c, padL, padL + 104, ph, [fb] (const GuiModel::Hit& t) { return t.band[fb]; }))
             {
-                const float x = padL + (float) ((double) hit.idx / c.bpp - c.col0); if (x < padL + 30 || x > w - 120 || hit.band[fb] < 0.15f) continue;
-                drawTag (g, x, jmax (pt + 2, Y (lin2db (ctx.model.at (hit.idx).bandIn[fb])) - 11), fmtDb (-hit.band[fb]) + " dB", P.shave, Colour (0xff1a0710), 1);
+                const float x = hitX (c, hit, padL);
+                leader (x, Y (lin2db (ctx.model.at (hit.idx).bandIn[fb])));
+                drawTag (g, x, lane / 2 - 1, fmtDb (-hit.band[fb]), P.shave, Colour (0xff1a0710), 1);
             }
-        drawTag (g, padL + 6, pt + 4, String (BAND_NAMES[fb]) + " BAND ONLY", col, P.ink, 0);
+        drawTag (g, padL + 6, ctx.labels ? lane / 2 - 1 : pt + 4, String (BAND_NAMES[fb]) + " BAND ONLY", col, P.ink, 0);
         stackTags (g, w - padR - 4, { { Y (db) - 10, String (BAND_NAMES[fb]).substring (0, 1) + " " + fmtDb (db), col, P.ink } }, pt + 2, h - pb - 8);
         hoverReadout (g, c, padL, ph, pt, h - pb);
         return;
@@ -230,11 +263,11 @@ void LvlView::paint (Graphics& g)
     if (knee > 0.005f && sDb > -60) { dashLine (g, padL, w - padR, Y (sDb), P.ceil.withAlpha (0.4f), { 2, 4 }); tags.push_back ({ Y (sDb) + 10, "KNEE " + fmtDb (sDb), Colour (0xff1b2430), P.ceil }); }
     auto bt = bandLines (g, padL, w - padR, [&] (float d, int) { return Y (d); }, false, { Y (ceilDb) }); tags.insert (tags.end(), bt.begin(), bt.end());
     if (ctx.labels)
-        for (auto& hit : ctx.model.hits (c.start, c.start + ctx.model.binsInWindow()))
-        {
-            const float x = padL + (float) ((double) hit.idx / c.bpp - c.col0); if (x < padL + 30 || x > w - 120) continue;
-            cutFlag (g, x, jmax (pt + 2, Y (lin2db (hit.inPk)) - 11), hit, true);
-        }
+    {
+        const auto keep = labelledHits (c, padL, padL, ph, [] (const GuiModel::Hit& t) { return t.cut; });
+        for (auto& hit : keep) leader (hitX (c, hit, padL), Y (lin2db (hit.inPk)));
+        labelRow (g, c, keep, padL, ph);
+    }
     hoverReadout (g, c, padL, ph, pt, h - pb);
     stackTags (g, w - padR - 4, tags, pt + 2, h - pb - 8);
 }
@@ -244,8 +277,7 @@ void WaveView::paint (Graphics& g)
 {
     const float w = (float) getWidth(), h = (float) getHeight(), padL = 44, padR = 8;
     // cut labels share one fixed row above the wave (two lines tall in multiband, for the band tags)
-    const bool tags2 = ctx.mb() && ctx.overlays;
-    const float lane = ! ctx.labels ? 0.0f : tags2 ? 38.0f : 24.0f, half = (h - 10 - lane) / 2 - (ctx.labels ? 6 : 16), mid = lane + (h - 10 - lane) / 2;
+    const float lane = laneHeight(), half = (h - 10 - lane) / 2 - (ctx.labels ? 6 : 16), mid = lane + (h - 10 - lane) / 2;
     auto& P = ctx.pal; g.fillAll (P.screen);
     const float ph = std::round (padL + (w - padL - padR) * 0.97f); const int n = (int) (ph - padL);
     auto c = columns (n);
@@ -265,17 +297,7 @@ void WaveView::paint (Graphics& g)
     dashLine (g, padL, w - padR, mid, P.gridHi, {}); txt (g, CharPointer_UTF8 ("\xe2\x88\x92\xe2\x88\x9e"), padL - 6, mid, 2, P.slabel);
 
     if (ctx.labels) { g.setColour (P.grid); g.fillRect (padL, lane - 1, w - padL - padR, 1.0f); }
-    auto xOf = [&] (const GuiModel::Hit& hit) { return padL + (float) ((double) hit.idx / c.bpp - c.col0); };
-    // hits that get a label: where two would collide, the bigger cut keeps its place
-    auto place = [&] (float left, float gap, std::function<float (const GuiModel::Hit&)> amount)
-    {
-        auto all = ctx.model.hits (c.start, c.start + ctx.model.binsInWindow());
-        std::vector<GuiModel::Hit> keep;
-        all.erase (std::remove_if (all.begin(), all.end(), [&] (auto& hit) { return xOf (hit) < left + gap / 2 || xOf (hit) > ph - 24 || amount (hit) < 0.15f; }), all.end());
-        std::stable_sort (all.begin(), all.end(), [&] (auto& p, auto& r) { return amount (p) > amount (r); });
-        for (auto& hit : all) if (std::none_of (keep.begin(), keep.end(), [&] (auto& k) { return std::abs (xOf (k) - xOf (hit)) < gap; })) keep.push_back (hit);
-        return keep;
-    };
+    auto xOf = [&] (const GuiModel::Hit& hit) { return hitX (c, hit, padL); };
     auto leader = [&] (float x, float yTop) { g.setColour (P.shave.withAlpha (0.35f)); g.fillRect (std::round (x), lane, 1.0f, jmax (0.0f, yTop - lane)); };
 
     const int fb = ctx.focusBand();
@@ -291,7 +313,7 @@ void WaveView::paint (Graphics& g)
         for (float s : { 1.f, -1.f }) dashLine (g, padL, w - padR, Y (s * db2lin (db)), col, std::vector<float> (BAND_DASH[fb], BAND_DASH[fb] + BAND_DASH_N[fb]), 2.0f);
         geo.ceilY.clear(); geo.bandY = { { fb, Y (db2lin (db)) }, { fb, Y (-db2lin (db)) } };
         if (ctx.labels)
-            for (auto& hit : place (padL + 104, 46, [&] (const GuiModel::Hit& t) { return t.band[fb]; }))
+            for (auto& hit : labelledHits (c, padL, padL + 104, ph, [&] (const GuiModel::Hit& t) { return t.band[fb]; }))
             {
                 leader (xOf (hit), Y (ctx.model.at (hit.idx).bandIn[fb]));
                 drawTag (g, xOf (hit), lane / 2 - 1, fmtDb (-hit.band[fb]), P.shave, Colour (0xff1a0710), 1);
@@ -316,18 +338,14 @@ void WaveView::paint (Graphics& g)
     g.setColour (P.stext.withAlpha (0.35f)); g.fillRect (ph, 8.0f, 1.0f, h - 20);
     if (ctx.labels)
     {
-        const auto keep = place (padL, 46, [] (const GuiModel::Hit& t) { return t.cut; });   // biggest cut first
-        std::vector<float> tagged;
+        const auto keep = labelledHits (c, padL, padL, ph, [] (const GuiModel::Hit& t) { return t.cut; });
+        labelRow (g, c, keep, padL, ph);
         for (auto& hit : keep)
         {
             const float x = xOf (hit); const auto& B = ctx.model.at (hit.idx);
             const float yi = Y (hit.sign * hit.inPk), yo = Y (hit.sign * jmax (B.outMax, -B.outMin));
             leader (x, Y (B.inMax));
             g.setColour (P.stext); g.drawLine (x + 0.5f, yi, x + 0.5f, yo); g.drawLine (x - 3, yi, x + 4, yi); g.drawLine (x - 3, yo, x + 4, yo);
-            // band tags are wider than the number, so with close hits only the bigger ones carry them
-            const bool room = x > padL + 46 && x < ph - 24 && std::none_of (tagged.begin(), tagged.end(), [&] (float t) { return std::abs (t - x) < 92; });
-            if (room) tagged.push_back (x);
-            cutFlag (g, x, 11, hit, room);
         }
     }
     g.setColour (P.shave.withAlpha (0.75f)); for (int x = 0; x < n; ++x) if (c.cl[(size_t) x]) g.fillRect (padL + x, h - 6, 1.0f, 4.0f);
