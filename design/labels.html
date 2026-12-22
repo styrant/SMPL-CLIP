@@ -45,7 +45,7 @@ for(let b=0;b<N;b++){const c=cutAt(b);if(c<.15)continue;let ok=1;for(let j=-W;j<
 const fmt=(v,d=1)=>(v<0?'\u2212':v>0?'+':'')+Math.abs(v).toFixed(d);
 const mono=(p,w='bold')=>`${w} ${p}px ui-monospace,Consolas,"DejaVu Sans Mono",monospace`;
 function box(g,x,y,w,h,r){g.beginPath();g.roundRect(x,y,w,h,r)}
-function tag(g,text,x,y,px,h,st){g.font=mono(px);const w=g.measureText(text).width+(px>11?14:10);box(g,x-w/2,y-h/2,w,h,px>11?4:3);
+function tag(g,text,x,y,px,h,st,flag){g.font=mono(px);const w=g.measureText(text).width+(px>11?14:10);if(flag)x+=w/2;box(g,x-w/2,y-h/2,w,h,px>11?4:3);
  if(st=='dark'){g.fillStyle='#05080c';g.fill();g.strokeStyle=PINK;g.lineWidth=1.5;g.stroke();g.fillStyle='#fff'}else{g.fillStyle=st=='amber'?AMB:PINK;g.fill();g.fillStyle='#1a0710'}
  g.textAlign='center';g.textBaseline='middle';g.fillText(text,x,y+.5)}
 function draw(cv,now,p){
@@ -68,15 +68,18 @@ function draw(cv,now,p){
  // labels
  const need=p.big?64:46,gap=p.few?Math.max(need/speed,.45):need/speed,all=[];
  for(let q=Math.floor((now-S.range)/LOOP);q<=Math.floor(now/LOOP);q++)for(const H of hits){const t=H.t+q*LOOP;if(t<now-S.range-1||t>now)continue;all.push({...H,t})}
- let vis=all.filter(a=>!all.some(b=>b!==a&&Math.abs(b.t-a.t)<gap&&(b.c>a.c+1e-6||(Math.abs(b.c-a.c)<=1e-6&&b.t<a.t))));
+ // 1 = shown. A bigger cut close by wins; one that arrives later makes the smaller label fade out over 0.15 s (at once in the current version)
+ const keep=(a,list,gp)=>{let k=1;for(const b of list)if(b!==a&&Math.abs(b.t-a.t)<gp&&(b.c>a.c+1e-6||(Math.abs(b.c-a.c)<=1e-6&&b.t<a.t)))k=Math.min(k,b.t<a.t||!p.big?0:Math.max(0,1-(now-b.t)/.15));return k};
+ const vis=all.map(a=>({...a,k:keep(a,all,gap)})).filter(a=>a.k>0),firm=vis.filter(a=>a.k==1);
  const tagGap=(p.big?122:92)/speed;let count=0;
  for(const H of vis){let X=R-(now-H.t)/sp;if(!p.smooth)X=Math.round(X);if(!p.big&&(X<L+22||X>R-24))continue;
-  // proposed: slide through the frame edges, clipped there. A label starts just outside the right edge and catches up with its peak.
-  const half=S.mb?62:28,px=X;if(p.big){X+=half*Math.max(0,1-(R-X)/(half*2));if(X<L-half)continue;g.save();g.beginPath();g.rect(L,0,R-L,h);g.clip()}count++;
-  g.globalAlpha=.38;g.fillRect(px,lane,1,Math.max(0,(wave?V(H.pk):Y(db(H.pk)))-lane));g.globalAlpha=1;
-  tag(g,fmt(-H.c),X,p.big?14:11,p.big?14:10,p.big?22:16,p.st);
-  if(S.mb&&!vis.some(b=>b!==H&&Math.abs(b.t-H.t)<tagGap&&b.c>H.c)){const f=p.big?11:9,cw=p.big?37:27,hh=p.big?16:13;g.font=mono(f);H.bands.forEach((v,i)=>{const cx=X+(i-1)*(cw+3);g.fillStyle=BC[i];box(g,cx-cw/2,lane-hh-2,cw,hh,2);g.fill();g.fillStyle='#0d1218';g.fillText('LMH'[i]+v.toFixed(1),cx,lane-hh/2-1.5)})}
-  if(p.big)g.restore()}
+  // proposed: the label hangs off its peak line by its left edge, so it scrolls in and out at the wave's own speed
+  const px=X,lw=S.mb?117:49;if(p.big){if(X+lw<L)continue;X+=lw/2;g.save();g.beginPath();g.rect(L,0,R-L,h);g.clip()}
+  count++;
+  const y0=p.big?15:lane;g.globalAlpha=(p.big?.7:.38)*H.k;g.fillRect(px,y0,p.big?1.5:1,Math.max(0,(wave?V(H.pk):Y(db(H.pk)))-y0));g.globalAlpha=H.k;
+  tag(g,fmt(-H.c),p.big?px:X,p.big?14:11,p.big?14:10,p.big?22:16,p.st,p.big);
+  const tk=S.mb?keep(H,firm,tagGap):0;if(tk>0){g.globalAlpha=Math.min(H.k,tk);const f=p.big?11:9,cw=p.big?37:27,hh=p.big?16:13;g.font=mono(f);H.bands.forEach((v,i)=>{const cx=X+(i-1)*(cw+3);g.fillStyle=BC[i];box(g,cx-cw/2,lane-hh-2,cw,hh,2);g.fill();g.fillStyle='#0d1218';g.fillText('LMH'[i]+v.toFixed(1),cx,lane-hh/2-1.5)})}
+  if(p.big)g.restore();g.globalAlpha=1}
  if(p.still){const last=all.filter(a=>a.c>1).sort((a,b)=>b.t-a.t)[0];g.fillStyle='#05080c';box(g,R+8,4,78,36,5);g.fill();g.strokeStyle=PINK;g.lineWidth=1.5;g.stroke();g.fillStyle='#fff';g.font=mono(21);g.textAlign='center';if(last)g.fillText(fmt(-last.c),R+47,23)}
  return[speed,count]}
 const seg=[['range','Time range',[[1.25,'1.25 s'],[3,'3 s'],[5,'5 s'],[10,'10 s']]],['view','View',[['LVL','LVL'],['WAVE','WAVE']]],['mb','Bands',[[0,'Single'],[1,'Multiband']]],['buf','DAW buffer',[[256,'256'],[1024,'1024'],[2048,'2048']]],['style','Proposed: label colour',[['dark','White on dark'],['pink','Solid pink'],['amber','Amber']]],['smooth','Proposed: smooth scrolling',[[1,'On'],[0,'Off']]],['few','Proposed: fewer labels',[[1,'On'],[0,'Off']]],['still','Proposed: still readout of latest cut',[[0,'Off'],[1,'On']]]];
